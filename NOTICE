@@ -1,0 +1,45 @@
+Morphe NOTICE
+=============
+
+7c. Project Name Restriction
+----------------------------
+
+This license does not grant permission to use the name "Morphe", or any
+name, logo, or branding that is confusingly similar, as the name or
+primary identifying mark of any modified version, fork, or derivative work.
+
+Any redistribution or derivative work must adopt a distinct name and
+branding that clearly differentiates it from the Morphe project and does
+not cause confusion as to source or origin.
+
+References to Morphe are permitted solely for descriptive compatibility
+purposes (e.g., "compatible with Morphe" or "XYZ patches for use with Morphe"),
+provided that such references:
+
+- Are accurate, factual, and non-misleading;
+- Do not suggest authorship by the Morphe project; and
+- Appear only in a secondary or descriptive context, not as part of the product or project name.
+
+Third-party code & attributions
+===============================
+
+HOANGGLEEE maintains this modified edition. The original KazeXor Patches
+project is by K4Z3X0R (`K4Z3X0R/kazexor-patches`).
+
+Locket sources and research attributions under GPL-3.0:
+- RyuuseiAkira/locket-patches (Locket Widget HBC v96 single-pass patch engine,
+  in-app Locket Patches settings UI, JSON settings backup/restore, Gold/camera/privacy/
+  history/widget suite, Always-on flash, Selfie screen-flash boost, Video autoplay & data
+  saver, App & chat biometric lock, Local friend feed & notification mute, Bulk save
+  moments, Chat conversation export, Default start tab, viewfinder drawer & RC explorer)
+- toidicakhia/morphe-app-patches (Locket Firebase X-Android-Cert spoofing,
+  microphone toggle & RECORD_AUDIO permission bridge, friend-list username display,
+  extra decorative caption presets, VisionCamera FHD_4_3 photo resolution cap &
+  speed-first JPEG fallback, SSL pinning bypass, upload size debug, public
+  locket.cam celebrity lookup, Play Integrity username search fallback, Keep deleted
+  Lockets, Global custom app font, Gold theme accent color palette, Always show email
+  sign-in, universal camera zoom overlay button visibility, interactive quick zoom
+  picker concepts, and granular caption category filtering)
+- MorpheApp/morphe-patches (Disable Play Store auto-updates patch).
+- toidicakhia/morphe-app-patches@34a226fd and RyuuseiAkira/locket-patches@ee5b2ef4
+  (Locket 1.247.3 MediaPlayer/playback and history parity).
