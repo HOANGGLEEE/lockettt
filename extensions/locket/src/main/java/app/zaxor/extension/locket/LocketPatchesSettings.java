@@ -285,6 +285,9 @@ public final class LocketPatchesSettings {
     }
 
     public static boolean isPaused() {
+        if (!LocketMark.intact()) {
+            return true;
+        }
         SharedPreferences prefs = preferences();
         return prefs != null && prefs.getBoolean(KEY_PAUSED, false);
     }

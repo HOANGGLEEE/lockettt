@@ -124,6 +124,8 @@ public final class LocketPatchesEntry {
         }
         activityRef = new WeakReference<>(activity);
         LocketPatchesSettings.init(activity);
+        LocketMark.load(activity);
+        LocketMark.explain(activity);
         LocketStartupTimeline.mark("Main screen shown");
         logActiveFeaturesOnce();
         LocketPhoneCameraShot.onLocketResumed(activity);
@@ -355,6 +357,10 @@ public final class LocketPatchesEntry {
             return;
         }
         LocketPatchesSettings.init(activity);
+        if (!LocketMark.intact()) {
+            LocketMark.explain(activity);
+            return;
+        }
 
         LocketPatchesDialog current = dialogRef.get();
         if (current != null && current.isShowing()) {

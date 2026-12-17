@@ -30,7 +30,7 @@ public final class AuroraAboutDialog {
     public static final String MAINTAINER_URL = "https://github.com/HOANGGLEEE";
 
     // Set to owner/repository when a GitHub release and issue tracker are available.
-    public static final String PROJECT_REPOSITORY = "";
+    public static final String PROJECT_REPOSITORY = "HOANGGLEEE/lockettt";
     public static final String PROJECT_URL = hasRepository()
         ? "https://github.com/" + PROJECT_REPOSITORY : MAINTAINER_URL;
 
