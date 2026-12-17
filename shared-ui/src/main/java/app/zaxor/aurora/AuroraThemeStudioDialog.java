@@ -26,7 +26,7 @@ import android.widget.Toast;
 import java.util.Locale;
 
 /**
- * Full-screen interactive Aurora X0R Appearance, Dynamic Theme & Adaptive Visual Performance Studio.
+ * Full-screen interactive HoangLe Appearance, Dynamic Theme & Adaptive Visual Performance Studio.
  *
  * <p>Every single control genuinely updates the live interactive preview card at the top of the
  * Studio and persists to {@link AuroraConfig} so every host app hub updates immediately on apply.
@@ -93,7 +93,7 @@ public final class AuroraThemeStudioDialog {
             LinearLayout titleCol = new LinearLayout(activity);
             titleCol.setOrientation(LinearLayout.VERTICAL);
             TextView title = new TextView(activity);
-            title.setText(AuroraI18n.t(lang, "Aurora X0R Theme Studio", "Aurora X0R Studio", "Aurora X0R Tema Stüdyosu"));
+            title.setText(AuroraI18n.t(lang, "HoangLe Theme Studio", "HoangLe Studio", "HoangLe Tema Stüdyosu"));
             title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f);
             title.setTypeface(Typeface.DEFAULT_BOLD);
             title.setTextColor(p.textPrimary);
@@ -868,7 +868,7 @@ public final class AuroraThemeStudioDialog {
                 String json = cfg.toJson();
                 ClipboardManager cm = (ClipboardManager) activity.getSystemService(Context.CLIPBOARD_SERVICE);
                 if (cm != null) {
-                    cm.setPrimaryClip(ClipData.newPlainText("Aurora X0R Theme", json));
+                    cm.setPrimaryClip(ClipData.newPlainText("HoangLe Theme", json));
                     Toast.makeText(activity, AuroraI18n.t(lang,
                         "Aurora theme JSON copied!",
                         "Đã chép cấu hình Aurora JSON!",

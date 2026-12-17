@@ -552,7 +552,7 @@ final class LocketPatchesDialog extends Dialog {
                                 theme,
                                 LocketI18n.tr("Khôi phục mặc định?", "Reset to defaults?"),
                                 LocketI18n.tr(
-                                        "Toàn bộ công tắc và tùy chọn Locket X0R sẽ trở về trạng thái mặc định ban đầu.",
+                                        "Toàn bộ công tắc và tùy chọn HoangLe sẽ trở về trạng thái mặc định ban đầu.",
                                         "All Locket Patches toggles and options will be restored to their default state."
                                 ),
                                 LocketI18n.tr("Hủy", "Cancel"),
@@ -630,7 +630,7 @@ final class LocketPatchesDialog extends Dialog {
 
             TextView footer = new TextView(hostActivity);
             footer.setText(
-                    "Locket X0R v" + BuildConfig.BUNDLE_VERSION
+                    AuroraAboutDialog.BRAND + " v" + BuildConfig.BUNDLE_VERSION
                             + "  •  Locket " + LocketPatchesSettings.getLocketVersion(hostActivity)
                             + "  •  " + LocketPatchesSettings.getAppliedPatchCount()
                             + LocketI18n.tr(" bản vá", " patches")

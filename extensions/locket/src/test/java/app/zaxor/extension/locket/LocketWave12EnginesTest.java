@@ -138,7 +138,7 @@ public final class LocketWave12EnginesTest {
         assertTrue("Expected LocketPatchesDialog.java at " + dialogPath.toAbsolutePath(), Files.isRegularFile(dialogPath));
         String src = new String(Files.readAllBytes(dialogPath), StandardCharsets.UTF_8).replaceAll("\\s+", " ");
 
-        assertEquals("HOANGGLEEE", AuroraAboutDialog.MAINTAINER);
+        assertEquals("HoangLe", AuroraAboutDialog.MAINTAINER);
         assertEquals("https://github.com/HOANGGLEEE", AuroraAboutDialog.MAINTAINER_URL);
         assertTrue(src.contains("AuroraAboutDialog.MAINTAINER,"));
         assertTrue(src.contains("openExternalUrl(AuroraAboutDialog.MAINTAINER_URL, profileLabel)"));

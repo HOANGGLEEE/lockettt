@@ -24,7 +24,9 @@ import java.util.Locale;
  * real runtime counts — never fabricated statistics.
  */
 public final class AuroraAboutDialog {
-    public static final String MAINTAINER = "HOANGGLEEE";
+    /** The name shown everywhere in the app. */
+    public static final String BRAND = "HoangLe";
+    public static final String MAINTAINER = BRAND;
     public static final String MAINTAINER_URL = "https://github.com/HOANGGLEEE";
 
     // Set to owner/repository when a GitHub release and issue tracker are available.
@@ -78,7 +80,7 @@ public final class AuroraAboutDialog {
 
         TextView tag = new TextView(activity);
         tag.setText(brand.tagline.isEmpty()
-            ? AuroraI18n.t(lang, "Aurora X0R Suite • 100% Non-Root", "Hệ sinh thái Aurora X0R • 100% Non-Root", "Aurora X0R Paketi • %100 Root Gerektirmez")
+            ? AuroraI18n.t(lang, "Locket by " + BRAND + " • 100% Non-Root", "Locket của " + BRAND + " • 100% không cần Root", "Locket by " + BRAND + " • %100 Root Gerektirmez")
             : brand.tagline);
         tag.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
         tag.setTextColor(p.heroTextSecondary);
@@ -125,7 +127,7 @@ public final class AuroraAboutDialog {
         row2.setOrientation(LinearLayout.HORIZONTAL);
         LinearLayout t3 = AuroraComponents.makeBentoTile(activity, p, AuroraGraphics.Icon.SPARKLE, p.success,
             AuroraI18n.t(lang, "Patch Bundle", "Phiên bản gói vá", "Yama Paketi"),
-            brand.bundleVersion.isEmpty() ? "X0R" : ("v" + brand.bundleVersion.replace("v", "")),
+            brand.bundleVersion.isEmpty() ? BRAND : ("v" + brand.bundleVersion.replace("v", "")),
             "NON-ROOT", null);
         LinearLayout t4 = AuroraComponents.makeBentoTile(activity, p, AuroraGraphics.Icon.INFO, p.info,
             AuroraI18n.t(lang, "Host App Version", "Phiên bản ứng dụng", "Uygulama Sürümü"),
@@ -168,9 +170,9 @@ public final class AuroraAboutDialog {
         ossCard.setBackground(AuroraGraphics.makeGlassCard(activity, p, false, false, 0));
         TextView ossText = new TextView(activity);
         ossText.setText(AuroraI18n.t(lang,
-            "Built on Morphe Patcher (GPL-3.0). Aurora X0R Design System is an original 100% Non-Root UI engine. GitHub: " + brand.repoUrl,
-            "Phát triển trên nền Morphe Patcher (GPL-3.0). Hệ giao diện Aurora X0R là thiết kế gốc 100% không cần Root. GitHub: " + brand.repoUrl,
-            "Morphe Patcher (GPL-3.0) üzerinde geliştirildi. Aurora X0R Tasarım Sistemi %100 Root gerektirmeyen özgün arayüz motorudur. GitHub: " + brand.repoUrl));
+            "Built on Morphe Patcher (GPL-3.0). HoangLe Design System is an original 100% Non-Root UI engine. GitHub: " + brand.repoUrl,
+            "Phát triển trên nền Morphe Patcher (GPL-3.0). Hệ giao diện HoangLe là thiết kế gốc 100% không cần Root. GitHub: " + brand.repoUrl,
+            "Morphe Patcher (GPL-3.0) üzerinde geliştirildi. HoangLe Tasarım Sistemi %100 Root gerektirmeyen özgün arayüz motorudur. GitHub: " + brand.repoUrl));
         ossText.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
         ossText.setTextColor(p.textSecondary);
         ossCard.addView(ossText);

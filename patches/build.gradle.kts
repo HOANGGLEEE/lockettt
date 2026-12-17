@@ -14,10 +14,10 @@ group = "app.zaxor.patches"
 
 patches {
     about {
-        name = "HOANGGLEEE Locket Patches"
+        name = "HoangLe Locket Patches"
         description = "Android patches for Locket Widget, compatible with Morphe"
         source = "https://github.com/HOANGGLEEE"
-        author = "HOANGGLEEE"
+        author = "HoangLe"
         contact = "https://github.com/HOANGGLEEE"
         website = "https://github.com/HOANGGLEEE"
         license = "GPLv3"

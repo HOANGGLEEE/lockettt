@@ -69,7 +69,7 @@ val customAppFontPatch = patch(
             "Thin Editorial" to "sans_thin",
         ),
         title = "Default app font",
-        description = "Initial custom font family (also live-previewable and customizable with .ttf/.otf files in Locket X0R Font Studio).",
+        description = "Initial custom font family (also live-previewable and customizable with .ttf/.otf files in HoangLe Font Studio).",
         required = false,
     ) { it in ALLOWED_FONT_PRESETS }
 

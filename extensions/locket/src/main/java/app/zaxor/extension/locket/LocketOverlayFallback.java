@@ -48,7 +48,7 @@ import java.util.concurrent.ThreadFactory;
 public final class LocketOverlayFallback {
 
     private static final String FUNCTION_NAME = "getMomentOverlayData";
-    private static final String USER_AGENT = "HOANGGLEEELocket/1.0 (" + AuroraAboutDialog.PROJECT_URL + ")";
+    private static final String USER_AGENT = AuroraAboutDialog.BRAND + "Locket/1.0 (" + AuroraAboutDialog.PROJECT_URL + ")";
     private static final int CONNECT_TIMEOUT_MS = 3_500;
     private static final int READ_TIMEOUT_MS = 4_500;
     private static final int MAX_HTTP_BODY_BYTES = 512 * 1024;

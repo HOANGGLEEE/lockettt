@@ -32,7 +32,7 @@ import java.lang.reflect.Constructor;
 import java.lang.reflect.Method;
 
 /**
- * Hardware-accelerated futuristic visual rendering layer for Aurora X0R:
+ * Hardware-accelerated futuristic visual rendering layer for HoangLe:
  * <ul>
  *   <li>Real-time AGSL {@code RuntimeShader} aurora mesh on Android 13+ (API 33+) in ULTRA/CUSTOM
  *       mode with graceful zero-allocation multi-orb {@link RadialGradient} fallback on API 26–32.</li>

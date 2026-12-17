@@ -74,7 +74,7 @@ public final class LocketLiveMusicReader {
     /** Clean HTTPS fallback icon used only when neither trusted CDN metadata nor iTunes has artwork. */
     static final String DEFAULT_LIVE_COVER = LocketMusicSpoofer.DEFAULT_COVER;
 
-    private static final String USER_AGENT = "HOANGGLEEELocket/1.0 (" + AuroraAboutDialog.PROJECT_URL + ")";
+    private static final String USER_AGENT = AuroraAboutDialog.BRAND + "Locket/1.0 (" + AuroraAboutDialog.PROJECT_URL + ")";
     private static final int ITUNES_CONNECT_TIMEOUT_MS = 2_000;
     private static final int ITUNES_READ_TIMEOUT_MS = 2_500;
     private static final long ITUNES_POSITIVE_CACHE_TTL_MS = 30L * 60L * 1000L;

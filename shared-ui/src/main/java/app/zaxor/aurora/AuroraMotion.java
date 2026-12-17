@@ -22,7 +22,7 @@ import java.util.WeakHashMap;
 
 /**
  * Interruptible physics-based spring motion engine, high-refresh-rate window optimizer (60–144 Hz),
- * edge-to-edge system bar controller, and contextual haptic feedback system for Aurora X0R.
+ * edge-to-edge system bar controller, and contextual haptic feedback system for HoangLe.
  *
  * <p>100% pure Android SDK API 24–38 (outlined API 28+ cutout & reflective API 29/30+ window/display
  * enhancements), zero external libraries, and strictly honors Android's system reduced-motion setting.

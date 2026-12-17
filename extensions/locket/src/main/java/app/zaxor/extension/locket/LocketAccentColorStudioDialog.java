@@ -227,8 +227,8 @@ final class LocketAccentColorStudioDialog extends Dialog {
 
         TextView note = new TextView(hostActivity);
         note.setText(LocketI18n.tr(
-                "Áp tức thì cho viền VIP Widget Glow & Studio X0R; màu Gold của Locket gốc cũng đổi được ngay khi vá APK trên Morphe.",
-                "Applies live to VIP Widget Glow & X0R Studios; Locket's built-in Gold theme palette is also customizable at Morphe patch time."
+                "Áp tức thì cho viền VIP Widget Glow & Studio HoangLe; màu Gold của Locket gốc cũng đổi được ngay khi vá APK trên Morphe.",
+                "Applies live to VIP Widget Glow & HoangLe Studios; Locket's built-in Gold theme palette is also customizable at Morphe patch time."
         ));
         note.setTextColor(LocketTheme.COLOR_WHITE_50);
         note.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);

@@ -60,20 +60,20 @@ final class LocketTheme {
         String hostVer = AuroraHubChrome.resolveHostVersion(context);
         String[] changelog = vi
                 ? new String[]{
-                        "Hệ giao diện tương lai Aurora X0R: 14 chủ đề, 0.25× AGSL Aurora, Vòng Bento & 5 chế độ hiệu năng",
+                        "Hệ giao diện tương lai HoangLe: 14 chủ đề, 0.25× AGSL Aurora, Vòng Bento & 5 chế độ hiệu năng",
                         "Thanh lọc thông minh Tất cả / Đang bật / Đang tắt / ★ Yêu thích / ◷ Gần đây",
                         "Nút gạt lò xo phát sáng Aurora 120Hz/144Hz & chuẩn tương phản WCAG 2.1 AA cho cả nền Sáng/Tối/AMOLED",
-                        "Hệ sinh thái Locket X0R toàn diện: Gold/VIP, Chống thu hồi, Studio Bộ lọc LUT, Đa Camera & Khóa sinh trắc"
+                        "Hệ sinh thái HoangLe toàn diện: Gold/VIP, Chống thu hồi, Studio Bộ lọc LUT, Đa Camera & Khóa sinh trắc"
                 }
                 : new String[]{
-                        "Aurora X0R futuristic UI: 14 themes, 0.25× AGSL Aurora, Bento Ring Gauge & 5 Adaptive Perf Modes",
+                        "HoangLe futuristic UI: 14 themes, 0.25× AGSL Aurora, Bento Ring Gauge & 5 Adaptive Perf Modes",
                         "Smart Filter strip: All / Active / Inactive / ★ Favorites / ◷ Recent with 1-tap starring",
                         "120Hz/144Hz spring luminous Aurora toggles & WCAG 2.1 AA contrast across Dark/AMOLED/Light",
-                        "Full Locket X0R suite: Gold/VIP, Anti-Unsend, LUT & Caption Studios, Dual Cam & Biometric Lock"
+                        "Full HoangLe suite: Gold/VIP, Anti-Unsend, LUT & Caption Studios, Dual Cam & Biometric Lock"
                 };
         return new AuroraTokens.BrandSpec(
-                "Locket X0R",
-                vi ? "Aurora X0R • 100% không cần Root" : "Aurora X0R • 100% Non-Root",
+                AuroraAboutDialog.BRAND,
+                vi ? "Locket • 100% không cần Root" : "Locket • 100% Non-Root",
                 BuildConfig.BUNDLE_VERSION,
                 hostVer,
                 0xFFFFB800,

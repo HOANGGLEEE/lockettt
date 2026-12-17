@@ -18,7 +18,7 @@ import app.zaxor.patches.locket.shared.markFeatureAppliedInMainApplication
 /**
  * Registers a 100% non-root Android Quick Settings `TileService` (`Locket Snap`) in
  * `AndroidManifest.xml` using Locket's monochrome vector `@drawable/ic_locket_logomark`, and
- * unlocks 4 dynamic Android launcher app-icon shortcuts (Quick Camera, History, Chat, Locket X0R)
+ * unlocks 4 dynamic Android launcher app-icon shortcuts (Quick Camera, History, Chat, HoangLe)
  * with direct deep-link tab routing.
  */
 @Suppress("unused")

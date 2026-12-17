@@ -1,6 +1,6 @@
 # HOANGGLEEE Locket Patches
 
-Bộ bản vá dành cho **Locket Widget** trên Android, tương thích với Morphe và không cần root. Bản chỉnh sửa do [HOANGGLEEE](https://github.com/HOANGGLEEE) duy trì.
+Bộ bản vá dành cho **Locket Widget** trên Android, tương thích với Morphe và không cần root. Bản chỉnh sửa do [HoangLe](https://github.com/HOANGGLEEE) duy trì.
 
 [Tiếng Việt](#vi) · [English](#en) · [Danh sách bản vá](PATCHES.md)
 
@@ -20,7 +20,7 @@ Bộ bản vá dành cho **Locket Widget** trên Android, tương thích với M
 - **Widget** hỗ trợ đổi giao diện, khung ảnh, đồng hồ, thời tiết và màu viền theo bạn bè.
 - **Kỷ niệm và quyền riêng tư** gồm lịch, danh sách yêu thích, lưu ảnh hàng loạt, khóa sinh trắc học và sao lưu cài đặt.
 
-Có thể quản lý các tính năng đã vá trong mục **Locket X0R** của ứng dụng. Khi có tệp `.mpp`, thêm tệp đó làm nguồn cục bộ trong **Morphe Manager**, sau đó chọn tệp `.apkm` của Locket đúng phiên bản để vá.
+Có thể quản lý các tính năng đã vá trong mục **HoangLe** của ứng dụng. Khi có tệp `.mpp`, thêm tệp đó làm nguồn cục bộ trong **Morphe Manager**, sau đó chọn tệp `.apkm` của Locket đúng phiên bản để vá.
 
 ### Cài qua Morphe
 

@@ -1,5 +1,5 @@
 // extensions/locket/src/main/java/app/zaxor/extension/locket/LocketToggleView.java
-// Java / Android API 26+ / Aurora X0R spring-animated luminous pill toggle
+// Java / Android API 26+ / HoangLe spring-animated luminous pill toggle
 
 package app.zaxor.extension.locket;
 
@@ -19,7 +19,7 @@ import app.zaxor.aurora.AuroraMotion;
 import app.zaxor.aurora.AuroraTokens;
 
 /**
- * Luminous Aurora X0R spring-animated pill toggle for Locket X0R Settings.
+ * Luminous HoangLe spring-animated pill toggle for HoangLe Settings.
  */
 final class LocketToggleView extends View {
 

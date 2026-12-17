@@ -43,7 +43,7 @@ import java.util.Set;
 import java.util.WeakHashMap;
 
 /**
- * Reusable futuristic interactive component library for the Aurora X0R Design System:
+ * Reusable futuristic interactive component library for the HoangLe Design System:
  * physics-animated {@link AuroraSwitch}, tactile {@link AuroraSlider}, glass Bento tiles,
  * luminous filter chips, frosted search bar, animated progress meter, and glass modals.
  */
@@ -938,7 +938,7 @@ public final class AuroraComponents {
                 android.content.ClipboardManager cm = (android.content.ClipboardManager)
                     v.getContext().getSystemService(Context.CLIPBOARD_SERVICE);
                 if (cm != null) {
-                    cm.setPrimaryClip(android.content.ClipData.newPlainText("X0R Feature", clean));
+                    cm.setPrimaryClip(android.content.ClipData.newPlainText("HoangLe Feature", clean));
                     AuroraMotion.hapticTick(v, palette);
                     if (android.os.Build.VERSION.SDK_INT < 33) {
                         String eff = AuroraI18n.resolveEffective(lang);

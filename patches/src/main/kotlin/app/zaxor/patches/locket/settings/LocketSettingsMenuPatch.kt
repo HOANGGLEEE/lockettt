@@ -190,7 +190,7 @@ val locketSettingsMenuPatch = patch(
                 configKey = "beta_features_enabled",
                 returnOpcode = HbcOpcodes.OP_LOAD_CONST_TRUE,
             ),
-            HermesMutation.InjectSettingsRowInAccountManagementSheet(),
+            HermesMutation.InjectSettingsRowInAccountManagementSheet(rowTitle = "HoangLe Locket"),
             HermesMutation.CommandChannel,
         )
     }

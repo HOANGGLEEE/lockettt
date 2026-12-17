@@ -6,7 +6,7 @@ import android.graphics.Color;
 import android.os.Build;
 
 /**
- * Three-layer design token resolver (Primitive -> Semantic -> Component) for the Aurora X0R
+ * Three-layer design token resolver (Primitive -> Semantic -> Component) for the HoangLe
  * design system, with automatic WCAG 2.1 AA contrast verification and API 31+ Material You support.
  */
 public final class AuroraTokens {
@@ -27,7 +27,7 @@ public final class AuroraTokens {
         public BrandSpec(String appName, String tagline, String bundleVersion, String hostVersion,
                 int primaryAccent, int secondaryAccent, int tertiaryAccent,
                 String repoUrl, String[] changelog) {
-            this.appName = appName == null ? "X0R" : appName;
+            this.appName = appName == null ? AuroraAboutDialog.BRAND : appName;
             this.tagline = tagline == null ? "" : tagline;
             this.bundleVersion = bundleVersion == null ? "" : bundleVersion;
             this.hostVersion = hostVersion == null ? "" : hostVersion;
@@ -249,7 +249,7 @@ public final class AuroraTokens {
     public static AuroraPalette resolvePure(boolean osDark, int sysAccent1, int sysAccent2,
             AuroraConfig cfg, BrandSpec brand) {
         AuroraConfig c = cfg != null ? cfg : new AuroraConfig();
-        BrandSpec b = brand != null ? brand : new BrandSpec("X0R", "", "", "", 0xFF38BDF8, 0xFF818CF8, 0xFF34D399, null, null);
+        BrandSpec b = brand != null ? brand : new BrandSpec(AuroraAboutDialog.BRAND, "", "", "", 0xFF38BDF8, 0xFF818CF8, 0xFF34D399, null, null);
 
         boolean dark;
         boolean amoled = false;

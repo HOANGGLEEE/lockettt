@@ -67,7 +67,6 @@ public final class AuroraTrDictionary {
         m.put("Settings language", "Ayarlar dili");
         m.put("Choose language", "Dil seçin");
         m.put("Zaxor UI language", "Zaxor arayüz dili");
-        m.put("Zalo X0R UI language", "Zalo X0R arayüz dili");
         m.put("Language updated. Reopen settings to apply.", "Dil güncellendi. Uygulamak için ayarları yeniden açın.");
         m.put("Appearance", "Görünüm");
         m.put("Theme", "Tema");
@@ -171,8 +170,6 @@ public final class AuroraTrDictionary {
         m.put("OLED night dimmer & 120Hz refresh", "OLED gece karartıcı ve 120Hz yenileme");
         m.put("120Hz high refresh rate", "120Hz yüksek yenileme hızı");
         m.put("Double-back exit guard", "Çift geri tuşuyla çıkış koruması");
-        m.put("Floating X0R quick-access pill", "Yüzen X0R hızlı erişim düğmesi");
-        m.put("Floating X0R pill & double-back guard", "Yüzen X0R düğmesi ve çift geri koruması");
         m.put("Liquid glass floating tab bar", "Sıvı cam yüzen sekme çubuğu");
         m.put("Turn off blinding HDR brightness", "Göz kamaştıran HDR parlaklığını kapat");
         m.put("Sanitize shared links", "Paylaşılan bağlantıları temizle");
@@ -274,8 +271,6 @@ public final class AuroraTrDictionary {
         m.put(" takes ", " alır ");
         m.put(" equals ", " terfi ");
         m.put("Press Back again to exit Spotify", "Spotify'dan çıkmak için Geri tuşuna tekrar basın");
-        m.put("Open Spotify X0R Settings", "Spotify X0R Ayarlarını Aç");
-        m.put("Spotify X0R Settings", "Spotify X0R Ayarları");
         m.put("Feature name copied", "Özellik adı kopyalandı");
         m.put("Back", "Geri");
         m.put("Later", "Sonra");
@@ -294,8 +289,6 @@ public final class AuroraTrDictionary {
         m.put("OFF", "KAPALI");
         m.put("ON", "AÇIK");
         m.put("Master Pause", "Ana Duraklatma");
-        m.put("Search 130+ Zalo X0R settings…", "130+ Zalo X0R ayarında ara…");
-        m.put("Search 23 Facebook X0R features...", "23 Facebook X0R özelliğinde ara...");
 
         EXACT = Collections.unmodifiableMap(m);
 

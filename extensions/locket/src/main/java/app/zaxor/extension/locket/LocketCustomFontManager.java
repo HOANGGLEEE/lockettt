@@ -13,7 +13,7 @@ import java.io.FileOutputStream;
 import java.io.InputStream;
 
 /**
- * Replaces Locket's bundled React Native font families (and Locket X0R native dialogs) with either
+ * Replaces Locket's bundled React Native font families (and HoangLe native dialogs) with either
  * a curated Android typeface family or a user-imported {@code .ttf} / {@code .otf} font file stored
  * inside app-private {@code filesDir/zaxor_fonts/custom_font.ttf}.
  */

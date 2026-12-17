@@ -389,7 +389,7 @@ public final class LocketPatchesEntry {
 
     /**
      * Publishes dynamic launcher shortcuts (long-press Locket icon).
-     * Always provides Locket X0R Settings; when {@link LocketPatchFeature#QUICK_TILE_SHORTCUTS}
+     * Always provides HoangLe Settings; when {@link LocketPatchFeature#QUICK_TILE_SHORTCUTS}
      * is active, expands to 4 shortcuts (Quick Camera, History, Chat, Settings).
      */
     private static void registerLauncherShortcut(Context context) {
@@ -426,8 +426,8 @@ public final class LocketPatchesEntry {
                         TAB_CHAT_URI, iconResId));
             }
             shortcuts.add(buildShortcut(context, SHORTCUT_ID,
-                    "Locket X0R",
-                    LocketI18n.tr("Cài đặt Locket X0R", "Locket X0R Settings"),
+                    app.zaxor.aurora.AuroraAboutDialog.BRAND,
+                    LocketI18n.tr("Cài đặt " + app.zaxor.aurora.AuroraAboutDialog.BRAND, app.zaxor.aurora.AuroraAboutDialog.BRAND + " Settings"),
                     EXTRAS_URI, iconResId));
             manager.setDynamicShortcuts(shortcuts);
             LocketPatchesLogger.debug("Entry", "Registered " + shortcuts.size() + " dynamic launcher shortcuts");

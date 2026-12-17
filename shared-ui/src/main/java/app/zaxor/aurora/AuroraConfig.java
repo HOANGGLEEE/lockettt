@@ -17,7 +17,7 @@ import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Persistent appearance, motion, adaptive visual performance, and productivity (Favorites / Recents)
- * configuration for the shared Aurora X0R futuristic UI engine across all patched applications.
+ * configuration for the shared HoangLe futuristic UI engine across all patched applications.
  *
  * <p>Uses a dedicated private {@link SharedPreferences} file ({@code zaxor_aurora_ui_prefs}) so it
  * never collides with host-app or security-sensitive preferences, paired with a thread-safe in-memory
@@ -567,7 +567,7 @@ public final class AuroraConfig {
             case THEME_SYSTEM_AURORA:
                 return AuroraI18n.t(eff, "System Aurora", "Đồng bộ hệ thống", "Sistem Aurora");
             case THEME_APP_SIGNATURE:
-                return AuroraI18n.t(eff, "App Signature", "Bản sắc X0R", "X0R İmzası");
+                return AuroraI18n.t(eff, "App Signature", "Bản sắc HoangLe", "HoangLe İmzası");
             case THEME_AURORA_COSMOS:
                 return AuroraI18n.t(eff, "Aurora Cosmos", "Cực quang Vũ trụ", "Aurora Kozmos");
             case THEME_AMOLED_OBSIDIAN:

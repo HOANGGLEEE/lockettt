@@ -174,7 +174,7 @@ public final class LocketNowPlayingSync {
         updateDetectedTrack(track, artist, pkgHint, "", playing);
     }
 
-    /** Maps any media player package name (including ReVanced/RVX/X0R clones) to a Locket provider badge. */
+    /** Maps any media player package name (including ReVanced/RVX/HoangLe clones) to a Locket provider badge. */
     public static String mapPackageToProvider(String packageName) {
         if (packageName == null || packageName.trim().isEmpty()) {
             return LocketMusicSpoofer.PROVIDER_YOUTUBE_MUSIC;

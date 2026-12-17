@@ -5,7 +5,7 @@ import java.util.Locale;
 
 /**
  * Shared trilingual (English / Vietnamese / Turkish) localization engine and
- * Vietnamese + Turkish diacritic-insensitive search normalizer for Aurora X0R
+ * Vietnamese + Turkish diacritic-insensitive search normalizer for HoangLe
  * across all 14 patched applications (GitHub Issue #14).
  *
  * <p>100% pure Java / Android API 24–38 compatible (zero Java 11+ APIs, strictly
