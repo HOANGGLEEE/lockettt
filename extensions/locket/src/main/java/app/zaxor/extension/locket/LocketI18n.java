@@ -1653,8 +1653,8 @@ public final class LocketI18n {
                 if ("100".equals(v)) return "100% (Tối đa — dễ lỗi trên 1440px)";
                 return preset.label;
             case HQ_VIDEO_FPS:
-                if ("30".equals(v)) return "30 fps (Mặc định)";
-                if ("60auto".equals(v)) return "60 fps, tối thì tự hạ";
+                if ("30".equals(v)) return "30 fps (Gốc)";
+                if ("60auto".equals(v)) return "60 fps, tối thì tự hạ (Mặc định)";
                 if ("60".equals(v)) return "60 fps cố định (thiếu sáng sẽ tối)";
                 return preset.label;
             case HQ_VIDEO_RESOLUTION_PX:

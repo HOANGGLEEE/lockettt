@@ -81,13 +81,13 @@ public enum LocketPatchOption {
             Type.PRESET_CHOICE,
             0,
             0,
-            "30",
+            "60auto",
             "",
             "Video frame rate",
             "60 fps looks smoother, at the recording resolution chosen above. Cameras that cannot do it stay at 30. Applies when the camera opens again",
             new Preset[]{
-                    new Preset("30 fps (Default)", "30"),
-                    new Preset("60 fps, slower in the dark", "60auto"),
+                    new Preset("30 fps (Stock)", "30"),
+                    new Preset("60 fps, slower in the dark (Default)", "60auto"),
                     new Preset("60 fps always (darker in the dark)", "60"),
             },
             true
