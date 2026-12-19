@@ -685,19 +685,13 @@ public final class LocketVideoHelper {
             double[] scaled = scaleToShortSide(
                     (Double) sizeClass.getMethod("getWidth").invoke(stockSize),
                     (Double) sizeClass.getMethod("getHeight").invoke(stockSize),
-                    recordingShortSide(LocketPatchesSettings.getOptionInt(LocketPatchOption.HQ_VIDEO_RESOLUTION_PX),
-                            LocketVideoFps.isOn()));
+                    LocketPatchesSettings.getOptionInt(LocketPatchOption.HQ_VIDEO_RESOLUTION_PX));
             return scaled == null ? stockSize
                     : sizeClass.getConstructor(double.class, double.class).newInstance(scaled[0], scaled[1]);
         } catch (ReflectiveOperationException | RuntimeException e) {
             LocketPatchesLogger.warn("Video", "Kept stock recording size: " + e);
             return stockSize;
         }
-    }
-
-    /** 4K at 60 fps next to viewfinder and photos is more than can be relied on; videos are sent at 1080 at most. */
-    static int recordingShortSide(int wanted, boolean fast) {
-        return fast ? Math.min(wanted, MAX_EXPORT_EDGE_PX) : wanted;
     }
 
     /** Returns {@code null} when the size already has the wanted short side or more. */

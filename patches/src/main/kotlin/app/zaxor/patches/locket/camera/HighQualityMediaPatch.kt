@@ -94,7 +94,7 @@ val highQualityMediaPatch = patch(
             "60 fps always" to "60",
         ),
         title = "Camera video frame rate",
-        description = "60 fps where the camera offers it, recorded at up to 1080p (also customizable in Locket Patches settings).",
+        description = "60 fps where the camera offers it (also customizable in Locket Patches settings).",
         required = false,
     ) { value -> value == null || value in setOf("30", "60auto", "60") }
 

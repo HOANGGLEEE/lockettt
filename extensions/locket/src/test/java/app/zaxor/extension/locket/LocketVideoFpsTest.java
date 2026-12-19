@@ -44,13 +44,6 @@ public class LocketVideoFpsTest {
     }
 
     @Test
-    public void sixtyIsRecordedAtNoMoreThan1080() {
-        assertEquals(1080, LocketVideoHelper.recordingShortSide(2160, true));
-        assertEquals(720, LocketVideoHelper.recordingShortSide(720, true));
-        assertEquals(2160, LocketVideoHelper.recordingShortSide(2160, false));
-    }
-
-    @Test
     public void sixtyIsAChoiceAndNotTheDefault() {
         StringBuilder choices = new StringBuilder();
         for (LocketPatchOption.Preset preset : LocketPatchOption.HQ_VIDEO_FPS.presets) {

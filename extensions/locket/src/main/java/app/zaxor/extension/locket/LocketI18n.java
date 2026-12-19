@@ -1233,7 +1233,7 @@ public final class LocketI18n {
             case HQ_IMAGE_QUALITY_PCT:
                 return "Mức chất lượng nén ảnh JPEG (80–100%)";
             case HQ_VIDEO_FPS:
-                return "60 fps chuyển động mượt hơn. Khi đó máy quay tối đa 1080p; camera nào không hỗ trợ thì vẫn giữ 30. Có tác dụng khi camera mở lại";
+                return "60 fps chuyển động mượt hơn, vẫn theo độ phân giải quay bạn chọn. Camera nào không hỗ trợ thì giữ 30. Có tác dụng khi camera mở lại";
             case HQ_VIDEO_RESOLUTION_PX:
                 return "Cỡ camera quay. Video gửi đi tối đa 1080p; quay 4K thì bản gửi nét hơn nhưng xử lý lâu hơn";
             case HQ_MAX_RECORDING_SEC:
