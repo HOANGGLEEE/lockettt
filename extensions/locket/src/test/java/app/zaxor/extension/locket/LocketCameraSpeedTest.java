@@ -57,15 +57,21 @@ public class LocketCameraSpeedTest {
 
     @Test
     public void videosAreExportedAsLargeAsSourceAndBitrateAllow() {
-        assertEquals(1080, LocketVideoHelper.chooseExportEdge(720, 1080, 1080, 8_000_000));
-        assertEquals("No upscaling", 900, LocketVideoHelper.chooseExportEdge(720, 1080, 901, 8_000_000));
-        assertEquals("Small source", 720, LocketVideoHelper.chooseExportEdge(720, 1080, 480, 8_000_000));
-        assertEquals("Too few bits", 720, LocketVideoHelper.chooseExportEdge(720, 1080, 2160, 2_500_000));
+        assertEquals(1080, LocketVideoHelper.chooseExportEdge(720, 1080, 1080, 8_000_000, 30f));
+        assertEquals("No upscaling", 900, LocketVideoHelper.chooseExportEdge(720, 1080, 901, 8_000_000, 30f));
+        assertEquals("Small source", 720, LocketVideoHelper.chooseExportEdge(720, 1080, 480, 8_000_000, 30f));
+        assertEquals("Too few bits", 720, LocketVideoHelper.chooseExportEdge(720, 1080, 2160, 2_500_000, 30f));
         assertEquals("15 s camera clip", 1080, LocketVideoHelper.chooseExportEdge(
-                720, 1080, 1080, LocketVideoHelper.computeAudioAwareBitrateBps(15_000L, 128_000)));
+                720, 1080, 1080, LocketVideoHelper.computeAudioAwareBitrateBps(15_000L, 128_000), 30f));
         assertEquals("One minute", 720, LocketVideoHelper.chooseExportEdge(
-                720, 1080, 1080, LocketVideoHelper.computeAudioAwareBitrateBps(60_000L, 128_000)));
-        assertEquals("4K recording", 1080, LocketVideoHelper.chooseExportEdge(720, 2160, 2160, 8_000_000));
+                720, 1080, 1080, LocketVideoHelper.computeAudioAwareBitrateBps(60_000L, 128_000), 30f));
+        assertEquals("4K recording", 1080, LocketVideoHelper.chooseExportEdge(720, 2160, 2160, 8_000_000, 30f));
+        assertEquals("60 fps, 10 s", 1080, LocketVideoHelper.chooseExportEdge(
+                720, 1080, 1080, LocketVideoHelper.computeAudioAwareBitrateBps(10_000L, 128_000), 60f));
+        assertEquals("60 fps, 15 s", 1080, LocketVideoHelper.chooseExportEdge(
+                720, 1080, 1080, LocketVideoHelper.computeAudioAwareBitrateBps(15_000L, 128_000), 60f));
+        assertEquals("60 fps with bits for 30", 720, LocketVideoHelper.chooseExportEdge(720, 1080, 1080, 4_000_000, 60f));
+        assertEquals("Unknown rate", 1080, LocketVideoHelper.chooseExportEdge(720, 1080, 1080, 4_000_000, 0f));
     }
 
     @Test

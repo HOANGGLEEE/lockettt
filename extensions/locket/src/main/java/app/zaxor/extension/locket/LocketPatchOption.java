@@ -73,6 +73,25 @@ public enum LocketPatchOption {
                     new Preset("2160p (4K)", "2160"),
             }
     ),
+    HQ_VIDEO_FPS(
+            "hq_video_fps",
+            LocketPatchFeature.HIGH_QUALITY_MEDIA,
+            "lp_opt_hq_video_fps",
+            null,
+            Type.PRESET_CHOICE,
+            0,
+            0,
+            "30",
+            "",
+            "Video frame rate",
+            "60 fps looks smoother. Records at up to 1080p then; cameras that cannot do it stay at 30. Applies when the camera opens again",
+            new Preset[]{
+                    new Preset("30 fps (Default)", "30"),
+                    new Preset("60 fps, slower in the dark", "60auto"),
+                    new Preset("60 fps always (darker in the dark)", "60"),
+            },
+            true
+    ),
     HQ_MAX_RECORDING_SEC(
             "hq_max_recording_sec",
             LocketPatchFeature.HIGH_QUALITY_MEDIA,

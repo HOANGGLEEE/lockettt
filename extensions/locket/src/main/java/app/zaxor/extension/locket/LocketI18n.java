@@ -822,6 +822,8 @@ public final class LocketI18n {
                 return "Kích thước ảnh tải lên";
             case HQ_IMAGE_QUALITY_PCT:
                 return "Chất lượng nén JPEG";
+            case HQ_VIDEO_FPS:
+                return "Số khung hình khi quay (fps)";
             case HQ_VIDEO_RESOLUTION_PX:
                 return "Độ phân giải quay video";
             case HQ_MAX_RECORDING_SEC:
@@ -1230,6 +1232,8 @@ public final class LocketI18n {
                 return "Độ phân giải ảnh tối đa gửi lên Locket (1020–2160 px)";
             case HQ_IMAGE_QUALITY_PCT:
                 return "Mức chất lượng nén ảnh JPEG (80–100%)";
+            case HQ_VIDEO_FPS:
+                return "60 fps chuyển động mượt hơn. Khi đó máy quay tối đa 1080p; camera nào không hỗ trợ thì vẫn giữ 30. Có tác dụng khi camera mở lại";
             case HQ_VIDEO_RESOLUTION_PX:
                 return "Cỡ camera quay. Video gửi đi tối đa 1080p; quay 4K thì bản gửi nét hơn nhưng xử lý lâu hơn";
             case HQ_MAX_RECORDING_SEC:
@@ -1647,6 +1651,11 @@ public final class LocketI18n {
                 if ("92".equals(v)) return "92% (Mặc định)";
                 if ("95".equals(v)) return "95% (Cao — 1440px–1920px)";
                 if ("100".equals(v)) return "100% (Tối đa — dễ lỗi trên 1440px)";
+                return preset.label;
+            case HQ_VIDEO_FPS:
+                if ("30".equals(v)) return "30 fps (Mặc định)";
+                if ("60auto".equals(v)) return "60 fps, tối thì tự hạ";
+                if ("60".equals(v)) return "60 fps cố định (thiếu sáng sẽ tối)";
                 return preset.label;
             case HQ_VIDEO_RESOLUTION_PX:
                 if ("720".equals(v)) return "720p (Gốc)";
