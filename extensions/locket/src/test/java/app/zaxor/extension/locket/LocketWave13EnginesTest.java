@@ -265,8 +265,9 @@ public class LocketWave13EnginesTest {
                 LocketPatchFeature.WIDGET_PRO_ENCRYPTED_BACKUP,
                 LocketPatchFeature.KEEP_REACTION_ANIMATIONS,
                 LocketPatchFeature.SEND_LISTS,
+                LocketPatchFeature.CHAT_PHOTO_LINK,
         };
-        assertEquals(138, LocketPatchFeature.values().length);
+        assertEquals(139, LocketPatchFeature.values().length);
         assertEquals(197, LocketPatchOption.values().length);
         java.util.Locale prevLocale = java.util.Locale.getDefault();
         java.util.Locale.setDefault(new java.util.Locale("vi", "VN"));

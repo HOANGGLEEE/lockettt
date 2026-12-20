@@ -429,6 +429,19 @@ sealed interface HermesMutation {
             get() = "SendLists($cell)"
     }
 
+    /**
+     * [textKey] and [tokenKey] are the config values that switch it on (default text, start of the message token),
+     * [tag] is the bridge tag for the server's answer.
+     */
+    data class ChatPhotoLink(
+        val textKey: String = "reply_moment",
+        val tokenKey: String = "client_token",
+        val tag: String = "replyMoment",
+    ) : HermesMutation {
+        override val label: String
+            get() = "ChatPhotoLink($tag)"
+    }
+
     data object BulkSaveMoments : HermesMutation {
         override val label: String
             get() = "BulkSaveMoments"
@@ -770,6 +783,9 @@ object HermesPatcher {
                     is HermesMutation.SendLists -> {
                         add(stringIds.getValue("HomeFriendsList"))
                     }
+                    is HermesMutation.ChatPhotoLink -> {
+                        add(stringIds.getValue("_createAndPostMoment"))
+                    }
                     is HermesMutation.BulkSaveMoments -> {
                         add(stringIds.getValue("HistoryProvider"))
                     }
@@ -960,6 +976,8 @@ object HermesPatcher {
                         appliedSites.addAll(Wave5Stage2Rewriter.applyLocalFriendMute(doc, stringIds, m).sites)
                     is HermesMutation.SendLists ->
                         appliedSites.addAll(SendListsRewriter.apply(doc, stringIds, m).sites)
+                    is HermesMutation.ChatPhotoLink ->
+                        appliedSites.addAll(ChatPhotoLinkRewriter.apply(doc, stringIds, m).sites)
                     is HermesMutation.BulkSaveMoments ->
                         appliedSites.addAll(Wave5Stage2Rewriter.applyBulkSaveMoments(doc, stringIds, m).sites)
                     is HermesMutation.ChatExport ->
@@ -1471,6 +1489,16 @@ object HermesPatcher {
                     add("HomeFriendsList"); add("selectedFriends"); add("setSelectedFriends"); add("setSelectedGroupId")
                     add("friendsMinusHidden"); add("scrollToIndex"); add("viewPosition"); add("has")
                     add("JSON"); add("parse"); add("stringify"); add("unshift")
+                    add("RNFBConfigModule"); add("__turboModuleProxy"); add("nativeModuleProxy"); add("getConstants")
+                    add("NativeModules"); add("VolumeKeyModule"); add("addListener"); add("locket"); add(":")
+                }
+                is HermesMutation.ChatPhotoLink -> {
+                    add(m.textKey); add(m.tokenKey); add(m.tag)
+                    add("_createAndPostMoment"); add("apply"); add("postMomentV2"); add("recipients"); add("caption")
+                    add("length"); add("group"); add("group_id"); add("data"); add("md5"); add("canonical_uid")
+                    add("slice"); add("msg"); add("receiver_uid"); add("moment_uid"); add("client_token")
+                    add("sendChatMessageV2"); add("JSON"); add("stringify"); add("String"); add("then")
+                    add("concat"); add("bind")
                     add("RNFBConfigModule"); add("__turboModuleProxy"); add("nativeModuleProxy"); add("getConstants")
                     add("NativeModules"); add("VolumeKeyModule"); add("addListener"); add("locket"); add(":")
                 }

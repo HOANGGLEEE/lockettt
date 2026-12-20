@@ -79,6 +79,10 @@ public final class LocketPatchesRuntime {
                     detailBuf.append("coldStart=").append(coldLauncher);
                 }
             }
+            if (feature == LocketPatchFeature.CHAT_PHOTO_LINK) {
+                values.put(LocketChatPhotoLink.TEXT_KEY, LocketChatPhotoLink.DEFAULT_TEXT);
+                values.put(LocketChatPhotoLink.TOKEN_KEY, LocketChatPhotoLink.newTokenStart());
+            }
             if (feature == LocketPatchFeature.SEND_LISTS) {
                 String cell = LocketSendLists.cellJson(LocketPatchesSettings.getAppContext());
                 if (!cell.isEmpty()) {

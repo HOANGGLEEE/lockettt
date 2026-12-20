@@ -370,6 +370,8 @@ public final class LocketI18n {
                 return "Kiểm soát tự phát video & tiết kiệm 4G";
             case APP_CHAT_LOCK:
                 return "Khóa ứng dụng & Chat bằng sinh trắc học";
+            case CHAT_PHOTO_LINK:
+                return "Trả lời bằng ảnh trong chat";
             case SEND_LISTS:
                 return "Danh sách người nhận tùy chỉnh";
             case LOCAL_FRIEND_MUTE:
@@ -662,6 +664,8 @@ public final class LocketI18n {
                 return "Chỉnh chế độ tự phát video (Luôn phát, Chỉ Wi-Fi, Chạm mới phát), chặn tải trước trên 4G và mặc định tắt tiếng";
             case APP_CHAT_LOCK:
                 return "Khóa Locket và/hoặc mục Chat bằng vân tay, khuôn mặt hoặc mã PIN kèm màn chắn che ảnh xem trước đa nhiệm";
+            case CHAT_PHOTO_LINK:
+                return "Ảnh hoặc video gửi cho đúng một người cũng hiện trong đoạn chat với người đó, chú thích của ảnh làm lời nhắn. Đang thử nghiệm";
             case SEND_LISTS:
                 return "Thêm ô Danh sách vào chỗ chọn bạn bè khi gửi: lưu sẵn từng nhóm bạn rồi chọn cả nhóm bằng một chạm";
             case LOCAL_FRIEND_MUTE:

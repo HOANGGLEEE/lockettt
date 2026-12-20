@@ -74,7 +74,7 @@ enum LocketSettingsGroup {
     CHAT(Area.LOCKET, "ic_message_bubble", "Trò chuyện & biểu cảm", "Chat & reactions",
             "Chống thu hồi, thu hồi mọi lúc, xuất tin nhắn, nhóm, emoji",
             "Anti-unsend, unsend anytime, export, groups, emoji",
-            ANTI_UNSEND, UNSEND_DELETE, CHAT_EXPORT, CUSTOM_QUICK_REACTIONS, UNLOCK_GROUPS_ROLLCALL,
+            ANTI_UNSEND, UNSEND_DELETE, CHAT_PHOTO_LINK, CHAT_EXPORT, CUSTOM_QUICK_REACTIONS, UNLOCK_GROUPS_ROLLCALL,
             HIDE_ROLLCALL_BANNERS),
     FRIENDS(Area.LOCKET, "ic_people", "Bạn bè & thông báo", "Friends & notifications",
             "Danh sách người nhận, ẩn bạn, tắt thông báo, nhắc chuỗi, mã QR",

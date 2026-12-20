@@ -938,6 +938,19 @@ public enum LocketPatchFeature {
             "Custom recipient lists",
             "Adds a Lists cell to the friends you send to: save groups of friends and select a whole group with one tap"
     ),
+    CHAT_PHOTO_LINK(
+            "chat_photo_link",
+            "chat_photo_link",
+            "lp_chat_photo_link",
+            null,
+            false,
+            Section.FEED_PRIVACY,
+            ToggleMode.RESTART,
+            "ic_message_bubble",
+            false,
+            "Photo replies in chat",
+            "A photo or video sent to exactly one friend also appears in your chat with them, with its caption as the message (experimental)"
+    ),
     CHAT_EXPORT(
             "chat_export",
             "chat_export",

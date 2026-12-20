@@ -48,6 +48,8 @@ public final class LocketBridgeDispatcher {
     public static final String TAG_FRIENDS = "locket:friends:";
     /** A tap on the list cell of the send screen, see {@link LocketSendLists}. */
     public static final String TAG_SEND_LISTS = "locket:" + LocketSendLists.CHANNEL + ":";
+    /** The server's answer to a message that points at a new photo, see {@link LocketChatPhotoLink}. */
+    public static final String TAG_CHAT_PHOTO = "locket:" + LocketChatPhotoLink.TAG + ":";
     public static final String TAG_MOMENTS = "locket:moments:";
     public static final String TAG_CHAT = "locket:chat:";
     public static final String TAG_GROUP_UNREAD = "locket:unread:";
@@ -233,6 +235,10 @@ public final class LocketBridgeDispatcher {
         }
         if (raw.startsWith(TAG_SEND_LISTS)) {
             LocketSendLists.onCellPressed(raw.substring(TAG_SEND_LISTS.length()));
+            return true;
+        }
+        if (raw.startsWith(TAG_CHAT_PHOTO)) {
+            LocketChatPhotoLink.onAnswer(raw.substring(TAG_CHAT_PHOTO.length()));
             return true;
         }
         if (raw.startsWith(TAG_MOMENTS)) {
