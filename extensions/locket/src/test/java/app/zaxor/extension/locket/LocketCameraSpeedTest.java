@@ -57,15 +57,22 @@ public class LocketCameraSpeedTest {
 
     @Test
     public void videosAreExportedAsLargeAsSourceAndBitrateAllow() {
-        assertEquals(1080, LocketVideoHelper.chooseExportEdge(720, 1080, 1080, 8_000_000));
-        assertEquals("No upscaling", 900, LocketVideoHelper.chooseExportEdge(720, 1080, 901, 8_000_000));
-        assertEquals("Small source", 720, LocketVideoHelper.chooseExportEdge(720, 1080, 480, 8_000_000));
-        assertEquals("Too few bits", 720, LocketVideoHelper.chooseExportEdge(720, 1080, 2160, 2_500_000));
+        assertEquals(1080, LocketVideoHelper.chooseExportEdge(720, 1080, 1080, 8_000_000, false));
+        assertEquals("No upscaling", 900, LocketVideoHelper.chooseExportEdge(720, 1080, 901, 8_000_000, false));
+        assertEquals("Small source", 720, LocketVideoHelper.chooseExportEdge(720, 1080, 480, 8_000_000, false));
+        assertEquals("Too few bits", 720, LocketVideoHelper.chooseExportEdge(720, 1080, 2160, 2_500_000, false));
         assertEquals("15 s camera clip", 1080, LocketVideoHelper.chooseExportEdge(
-                720, 1080, 1080, LocketVideoHelper.computeAudioAwareBitrateBps(15_000L, 128_000)));
+                720, 1080, 1080, LocketVideoHelper.computeAudioAwareBitrateBps(15_000L, 128_000), false));
         assertEquals("One minute", 720, LocketVideoHelper.chooseExportEdge(
-                720, 1080, 1080, LocketVideoHelper.computeAudioAwareBitrateBps(60_000L, 128_000)));
-        assertEquals("4K recording", 1080, LocketVideoHelper.chooseExportEdge(720, 2160, 2160, 8_000_000));
+                720, 1080, 1080, LocketVideoHelper.computeAudioAwareBitrateBps(60_000L, 128_000), false));
+        assertEquals("4K recording", 1080, LocketVideoHelper.chooseExportEdge(720, 2160, 2160, 8_000_000, false));
+        assertEquals("HEVC, 30 s", 1080, LocketVideoHelper.chooseExportEdge(
+                720, 1080, 1080, LocketVideoHelper.computeAudioAwareBitrateBps(30_000L, 128_000), true));
+        assertEquals("H.264, 30 s", 720, LocketVideoHelper.chooseExportEdge(
+                720, 1080, 1080, LocketVideoHelper.computeAudioAwareBitrateBps(30_000L, 128_000), false));
+        assertEquals("HEVC, one minute", 720, LocketVideoHelper.chooseExportEdge(
+                720, 1080, 1080, LocketVideoHelper.computeAudioAwareBitrateBps(60_000L, 128_000), true));
+        assertEquals("off until it was tried on more phones", "false", LocketPatchOption.HQ_VIDEO_HEVC.defaultValue);
     }
 
     @Test

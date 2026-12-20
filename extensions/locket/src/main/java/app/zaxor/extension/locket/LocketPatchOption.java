@@ -1086,6 +1086,21 @@ public enum LocketPatchOption {
             new Preset[0],
             false
     ),
+    HQ_VIDEO_HEVC(
+            "hq_video_hevc",
+            LocketPatchFeature.HIGH_QUALITY_MEDIA,
+            "lp_opt_hq_video_hevc",
+            null,
+            Type.BOOL,
+            0,
+            1,
+            "false",
+            "",
+            "Sharper videos (HEVC)",
+            "Sends videos as HEVC instead of H.264: clearly sharper at the same file size, and 1080p for longer clips. iPhone 6s and Android 8.1 or newer can play them; cheap Android phones from 2018 or earlier may stutter",
+            new Preset[0],
+            true
+    ),
     HQ_VIDEO_H264_EXPORT(
             "hq_video_h264_export",
             LocketPatchFeature.HIGH_QUALITY_MEDIA,

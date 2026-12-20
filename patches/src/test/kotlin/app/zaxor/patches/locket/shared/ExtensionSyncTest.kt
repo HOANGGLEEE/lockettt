@@ -522,8 +522,8 @@ class ExtensionSyncTest {
         val javaOptionPrefKeys = javaOptionEntries.map { it.groupValues[2] }.toSet()
         val javaOptionValueKeysList = javaOptionEntries.mapNotNull { it.groupValues[3].takeIf(String::isNotEmpty) }
         val javaOptionValueKeys = javaOptionValueKeysList.toSet()
-        assertEquals(196, javaOptionIds.size, "Expected 196 option entries in LocketPatchOption.java.")
-        assertEquals(196, javaOptionPrefKeys.size, "Option SharedPreferences keys must be unique.")
+        assertEquals(197, javaOptionIds.size, "Expected 197 option entries in LocketPatchOption.java.")
+        assertEquals(197, javaOptionPrefKeys.size, "Option SharedPreferences keys must be unique.")
         assertEquals(javaOptionValueKeysList.size, javaOptionValueKeys.size, "Option RNFBConfigModule valueKeys must be unique.")
         assertEquals(37, javaOptionValueKeys.size, "Expected 37 Hermes-wired option valueKeys (139 native-only options have null valueKey).")
         assertTrue(
@@ -591,6 +591,7 @@ class ExtensionSyncTest {
             PatchOptionId.CAMERA_SHUTTER_HAPTIC,
             PatchOptionId.REAR_FLASH_FAST,
             PatchOptionId.HQ_VIDEO_H264_EXPORT,
+            PatchOptionId.HQ_VIDEO_HEVC,
             PatchOptionId.VIEWFINDER_RENDER_MODE,
             PatchOptionId.AUTO_SAVE_SENT_SCOPE,
             PatchOptionId.HQ_VIDEO_BITRATE_KBPS,
@@ -735,7 +736,7 @@ class ExtensionSyncTest {
             .findAll(patchSources.joinToString("\n") { it.second })
             .map { it.groupValues[1] }
             .toSet()
-        assertEquals(196, appliedDefaultConsts.size, "All 196 PatchOptionId constants must register defaults in patches.")
+        assertEquals(197, appliedDefaultConsts.size, "All 197 PatchOptionId constants must register defaults in patches.")
 
         val guardKeyRegex = Regex(
             """(?:GuardWithRNFBConfig|GuardIntWithRNFBConfig|GuardDoubleWithRNFBConfig|UpgradeCameraQualityAndVideoConfig|UnlockAllCaptionOverlays|UnlockQrCode|UnlockMomentSavingAndSharing|CustomQuickReactions|GuardChatReadReceipts|GhostMomentManualView|UnlockUnsendAndDelete|UnlockUnlimitedCaptions|UnmirrorFrontCameraSelfie|ForceGoldAvatarRing|ForceSelfGoldBadge|BypassCaptureMethodTakePhoto|GuardInitialCameraFacing|FilterSnapshotFallbackCatch|UnlockCatchUpPreview|ZoomTapStops|ExactTimestamps|AntiUnsend|CopyText|StreakNudgeSilencer|InjectVietnameseCaptionPresets|UnlockMonthlyRewind247|DefaultStartTab|SelfieScreenFlash|AlwaysOnTorch|LocalFriendMute|VideoPlaybackControl|KeepDeletedMoments|ShowEmailLogin|AlwaysShowZoomButton|UnlockCameraDebugOverlay|UnlockGroupsAndRollcall|SpoofMusicCaption|SpoofStarSignSeason|ForceSelfCelebrityBadge|UnlockHistoryCacheAndEvents)\([^)]*configKey\s*=\s*"([^"]+)"""",
