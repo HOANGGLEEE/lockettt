@@ -7,7 +7,6 @@ import app.morphe.patcher.patch.PatchException
 import app.morphe.patcher.patch.booleanOption
 import app.morphe.patcher.patch.intOption
 import app.morphe.patcher.patch.patch
-import app.morphe.patcher.patch.stringOption
 import app.zaxor.patches.locket.network.spoofFirebaseCertPatch
 import app.zaxor.patches.locket.settings.locketSettingsMenuPatch
 import app.zaxor.patches.locket.shared.Constants.CATEGORY_CAMERA_MEDIA
@@ -17,7 +16,6 @@ import app.zaxor.patches.locket.shared.PatchOptionId
 import app.zaxor.patches.locket.shared.applyPatchDefaultInMainApplication
 import app.zaxor.patches.locket.shared.hermes.HbcOpcodes
 import app.zaxor.patches.locket.shared.hermes.HermesMutation
-import app.zaxor.patches.locket.shared.hookVideoFrameRate
 import app.zaxor.patches.locket.shared.hookVideoRecordingSize
 import app.zaxor.patches.locket.shared.installVideoTransformerAndEncoderHooks
 import app.zaxor.patches.locket.shared.markFeatureAppliedInMainApplication
@@ -85,19 +83,6 @@ val highQualityMediaPatch = patch(
         required = true,
     ) { value -> value != null && value in 720..2160 }
 
-    val videoFps by stringOption(
-        key = "videoFps",
-        default = "60auto",
-        values = mapOf(
-            "30 fps (Stock)" to "30",
-            "60 fps, slower in the dark (Default)" to "60auto",
-            "60 fps always" to "60",
-        ),
-        title = "Camera video frame rate",
-        description = "60 fps where the camera offers it (also customizable in Locket Patches settings).",
-        required = false,
-    ) { value -> value == null || value in setOf("30", "60auto", "60") }
-
     val maxRecordingSeconds by intOption(
         key = "maxRecordingSeconds",
         default = 15,
@@ -154,7 +139,6 @@ val highQualityMediaPatch = patch(
         markFeatureAppliedInMainApplication(PatchFeatureId.HIGH_QUALITY_MEDIA)
         installVideoTransformerAndEncoderHooks()
         hookVideoRecordingSize()
-        hookVideoFrameRate()
         hookUploadSizeGuard()
 
         val imgPx = imageUploadSizePx ?: 1920
@@ -178,7 +162,6 @@ val highQualityMediaPatch = patch(
         applyPatchDefaultInMainApplication(PatchOptionId.HQ_IMAGE_SIZE_PX, imgPx.toString())
         applyPatchDefaultInMainApplication(PatchOptionId.HQ_IMAGE_QUALITY_PCT, qualityPct.toString())
         applyPatchDefaultInMainApplication(PatchOptionId.HQ_VIDEO_RESOLUTION_PX, vidPx.toString())
-        applyPatchDefaultInMainApplication(PatchOptionId.HQ_VIDEO_FPS, videoFps ?: "60auto")
         applyPatchDefaultInMainApplication(PatchOptionId.HQ_MAX_RECORDING_SEC, durSec.toString())
         applyPatchDefaultInMainApplication(PatchOptionId.HQ_VIDEO_BITRATE_KBPS, bitrateKbps.toString())
         val maxKb = (imageUploadMaxKb ?: 950).let { if (it == 0) 0 else it.coerceIn(300, 2000) }

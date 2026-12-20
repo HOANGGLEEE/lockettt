@@ -91,9 +91,6 @@ internal const val LOCKET_NOTIFICATION_PRIVACY_CLASS =
     "Lapp/zaxor/extension/locket/LocketNotificationPrivacy;"
 internal const val LOCKET_CLEAN_WIDGET_CLASS =
     "Lapp/zaxor/extension/locket/LocketCleanWidget;"
-internal const val LOCKET_VIDEO_FPS_CLASS: String =
-    "Lapp/zaxor/extension/locket/LocketVideoFps;"
-
 internal const val LOCKET_WIDGET_STYLE_CLASS: String =
     "Lapp/zaxor/extension/locket/LocketWidgetStyle;"
 internal const val LOCKET_BACKDROP_THEME_CLASS =
@@ -266,7 +263,6 @@ internal object PatchOptionId {
     const val HQ_IMAGE_SIZE_PX = "hq_image_size_px"
     const val HQ_IMAGE_QUALITY_PCT = "hq_image_quality_pct"
     const val HQ_VIDEO_RESOLUTION_PX = "hq_video_resolution_px"
-    const val HQ_VIDEO_FPS = "hq_video_fps"
     const val HQ_MAX_RECORDING_SEC = "hq_max_recording_sec"
     const val VIDEO_MAX_SIZE_MIB = "video_max_size_mib"
     const val CAPTIONS_MAX_LINES = "captions_max_lines"

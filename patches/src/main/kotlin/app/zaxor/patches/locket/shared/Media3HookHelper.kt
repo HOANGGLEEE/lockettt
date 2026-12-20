@@ -774,49 +774,6 @@ internal fun hookVideoRecordingSize() {
     )
 }
 
-/** VisionCamera's resolver that turns the session's constraints into a camera configuration. */
-private val constraintResolverFingerprint = Fingerprint(
-    strings = listOf("ConstraintResolver", "Resolved constraints to: "),
-)
-
-/** The resolver's choice among the frame rates that the camera offers for the settled streams. */
-private val frameRateChoiceFingerprint = Fingerprint(
-    returnType = "Landroid/util/Range;",
-    strings = listOf("getSupportedFrameRateRanges(...)"),
-)
-
-/** Asks for 60 fps through VisionCamera's own constraints (`LocketVideoFps`), which Locket leaves empty. */
-internal fun hookVideoFrameRate() {
-    val resolver = constraintResolverFingerprint.method
-    val constraints = "[Lcom/margelo/nitro/camera/Constraint;"
-    val parameter = resolver.parameterTypes.indexOfFirst { it.toString() == constraints }
-    if (parameter < 0) throw PatchException("The constraint resolver takes no constraints: ${resolver.parameterTypes}.")
-    // Everything before it is an object or an array, one register each; p0 is `this`.
-    val list = "p${parameter + if (AccessFlags.STATIC.isSet(resolver.accessFlags)) 0 else 1}"
-    resolver.addInstructions(
-        0,
-        """
-            invoke-static/range { $list .. $list }, $LOCKET_VIDEO_FPS_CLASS->addConstraint([Ljava/lang/Object;)[Ljava/lang/Object;
-            move-result-object $list
-            check-cast $list, $constraints
-        """.trimIndent(),
-    )
-
-    val choice = frameRateChoiceFingerprint.method
-    val returnIndex = choice.instructions.indexOfLast { it.opcode == Opcode.RETURN_OBJECT }
-    val chosen = choice.smaliRegisterName((choice.instructions[returnIndex] as OneRegisterInstruction).registerA)
-    val offered = choice.instructions.lastOrNull {
-        it.opcode == Opcode.CHECK_CAST && (it as ReferenceInstruction).reference.toString() == "Ljava/lang/Iterable;"
-    } ?: throw PatchException("The frame rates on offer are not read as expected.")
-    choice.addInstructions(
-        returnIndex,
-        """
-            invoke-static { ${choice.smaliRegisterName((offered as OneRegisterInstruction).registerA)}, $chosen }, $LOCKET_VIDEO_FPS_CLASS->pick(Ljava/lang/Iterable;Landroid/util/Range;)Landroid/util/Range;
-            move-result-object $chosen
-        """.trimIndent(),
-    )
-}
-
 private fun hookMedia3DefaultEncoderFactory() {
     val vesToStringMethod = videoEncoderSettingsToStringFingerprint.method
     val vesClassType = vesToStringMethod.definingClass

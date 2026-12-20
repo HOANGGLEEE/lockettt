@@ -724,10 +724,9 @@ public final class LocketVideoHelper {
             long outputMs = outputDurationMs(source.durationMs);
             int videoBps = customBps > 0 ? customBps
                     : computeAudioAwareBitrateBps(outputMs > 0L ? outputMs : UNKNOWN_DURATION_MS, 128_000);
-            int edge = chooseExportEdge(targetW, wanted, Math.min(source.displayedW, source.displayedH),
-                    videoBps, source.fps);
+            int edge = chooseExportEdge(targetW, wanted, Math.min(source.displayedW, source.displayedH), videoBps);
             LocketPatchesLogger.info("Video", "Export side " + edge + " px (stock " + targetW + ", source "
-                    + source.displayedW + "x" + source.displayedH + (source.fps > 0f ? " at " + Math.round(source.fps) + " fps" : "") + ", " + (videoBps / 1000) + " kbps)");
+                    + source.displayedW + "x" + source.displayedH + ", " + (videoBps / 1000) + " kbps)");
             return edge > targetW ? edge : 0;
         } catch (RuntimeException e) {
             LocketPatchesLogger.warn("Video", "Kept stock export size: " + e);
@@ -736,9 +735,8 @@ public final class LocketVideoHelper {
     }
 
     /** Never upscales the source, never goes below Locket's own size, and stays even for the encoder. */
-    static int chooseExportEdge(int stockEdge, int wantedEdge, int sourceShortSide, int videoBps, float fps) {
-        // Twice the frames need about half as many bits again for the same look.
-        if (videoBps < (fps > 40f ? MIN_BPS_ABOVE_STOCK_EDGE * 3 / 2 : MIN_BPS_ABOVE_STOCK_EDGE)) {
+    static int chooseExportEdge(int stockEdge, int wantedEdge, int sourceShortSide, int videoBps) {
+        if (videoBps < MIN_BPS_ABOVE_STOCK_EDGE) {
             return stockEdge;
         }
         return Math.max(stockEdge, Math.min(Math.min(wantedEdge, MAX_EXPORT_EDGE_PX), sourceShortSide) & ~1);
@@ -759,11 +757,9 @@ public final class LocketVideoHelper {
         final int displayedH;
         final long durationMs;
         final boolean hasAudio;
-        /** Average over the whole clip, 0 when unknown. */
-        final float fps;
 
         SourceInfo(String uri, File file, long bytes, int displayedW, int displayedH, long durationMs,
-                boolean hasAudio, float fps) {
+                boolean hasAudio) {
             this.uri = uri;
             this.file = file;
             this.bytes = bytes;
@@ -771,7 +767,6 @@ public final class LocketVideoHelper {
             this.displayedH = displayedH;
             this.durationMs = durationMs;
             this.hasAudio = hasAudio;
-            this.fps = fps;
         }
     }
 
@@ -797,18 +792,14 @@ public final class LocketVideoHelper {
             int rawH = parseIntSafe(retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT));
             int rotation = parseIntSafe(retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION));
             boolean sideways = rotation == 90 || rotation == 270;
-            long durationMs = parseLongSafe(retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION));
-            int frames = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P
-                    ? parseIntSafe(retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_FRAME_COUNT)) : 0;
             return new SourceInfo(
                     uriString,
                     file,
                     file != null ? file.length() : queryContentUriBytes(appCtx, contentUri),
                     sideways ? rawH : rawW,
                     sideways ? rawW : rawH,
-                    durationMs,
-                    !"no".equals(retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_HAS_AUDIO)),
-                    frames > 0 && durationMs > 0L ? frames * 1000f / durationMs : 0f);
+                    parseLongSafe(retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)),
+                    !"no".equals(retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_HAS_AUDIO)));
         } catch (RuntimeException ex) {
             LocketPatchesLogger.warn("Video", "Metadata probe failed for "
                     + (file != null ? file.getName() : String.valueOf(contentUri)) + ": " + ex.getMessage());
