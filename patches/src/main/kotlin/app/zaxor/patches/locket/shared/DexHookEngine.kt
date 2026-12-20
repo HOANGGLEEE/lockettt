@@ -323,6 +323,7 @@ internal object PatchOptionId {
     const val CAMERA_SHUTTER_HAPTIC = "camera_shutter_haptic"
     const val REAR_FLASH_FAST = "rear_flash_fast"
     const val HQ_VIDEO_H264_EXPORT = "hq_video_h264_export"
+    const val HQ_VIDEO_HEVC_60 = "hq_video_hevc_60"
     const val VIEWFINDER_RENDER_MODE = "viewfinder_render_mode"
     const val AUTO_SAVE_SENT_SCOPE = "auto_save_sent_scope"
     const val HQ_VIDEO_BITRATE_KBPS = "hq_video_bitrate_kbps"

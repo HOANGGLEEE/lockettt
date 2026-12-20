@@ -1105,6 +1105,21 @@ public enum LocketPatchOption {
             new Preset[0],
             false
     ),
+    HQ_VIDEO_HEVC_60(
+            "hq_video_hevc_60",
+            LocketPatchFeature.HIGH_QUALITY_MEDIA,
+            "lp_opt_hq_video_hevc_60",
+            null,
+            Type.BOOL,
+            0,
+            1,
+            "false",
+            "",
+            "Sharper 60 fps videos (HEVC)",
+            "Clips with more than 40 fps are sent as HEVC, which keeps them sharp at the same file size. Turn off if a friend cannot play them",
+            new Preset[0],
+            true
+    ),
     HQ_VIDEO_H264_EXPORT(
             "hq_video_h264_export",
             LocketPatchFeature.HIGH_QUALITY_MEDIA,

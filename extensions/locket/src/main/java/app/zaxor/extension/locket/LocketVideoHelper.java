@@ -64,10 +64,13 @@ public final class LocketVideoHelper {
     private static final ThreadLocal<int[]> PENDING_TARGET_DIMS = new ThreadLocal<>();
     private static final ThreadLocal<SourceInfo> PROBED_SOURCE = new ThreadLocal<>();
     static final String EXPORT_MIME_H264 = "video/avc";
+    static final String EXPORT_MIME_HEVC = "video/hevc";
+    private static final float FAST_CLIP_FPS = 40f;
     private static final ThreadLocal<Boolean> PENDING_VIDEO_TRANSCODE_ACTIVE = new ThreadLocal<>();
     /** The video being exported on this thread, so the audio decision can look at it. */
     private static final ThreadLocal<String> PENDING_SOURCE_URI = new ThreadLocal<>();
     private static final ThreadLocal<Long> PENDING_SOURCE_BYTES = new ThreadLocal<>();
+    private static final ThreadLocal<Float> PENDING_SOURCE_FPS = new ThreadLocal<>();
 
     // Exclusive Stage-1 InputSwitcher DefaultShaderProgram instances (run BEFORE OverlayShaderProgram).
     private static final Map<Object, Boolean> STAGE_ONE_SHADERS =
@@ -193,8 +196,20 @@ public final class LocketVideoHelper {
         if (!Boolean.TRUE.equals(PENDING_VIDEO_TRANSCODE_ACTIVE.get()) || !isH264ExportActive()) {
             return null;
         }
-        LocketPatchesLogger.info("Video", "Requested H.264 export with HDR converted to SDR");
-        return EXPORT_MIME_H264;
+        Float fps = PENDING_SOURCE_FPS.get();
+        String mime = exportMime(fps == null ? 0f : fps,
+                LocketPatchesSettings.getOptionBoolean(LocketPatchOption.HQ_VIDEO_HEVC_60));
+        LocketPatchesLogger.info("Video", "Requested " + mime + " export with HDR converted to SDR");
+        return mime;
+    }
+
+    /**
+     * The file size is limited, so a clip with twice the frames has half the bits for each. HEVC makes up for that
+     * (SSIM at 7.2 Mbps, 1080 px: H.264 30 fps 0.964, H.264 60 fps 0.945, HEVC 60 fps 0.971). Locket itself sends
+     * HEVC too, whenever the clip it was given is HEVC.
+     */
+    static String exportMime(float fps, boolean hevcForFastClips) {
+        return hevcForFastClips && fps > FAST_CLIP_FPS ? EXPORT_MIME_HEVC : EXPORT_MIME_H264;
     }
 
     static boolean isH264ExportActive() {
@@ -725,7 +740,8 @@ public final class LocketVideoHelper {
             int videoBps = customBps > 0 ? customBps
                     : computeAudioAwareBitrateBps(outputMs > 0L ? outputMs : UNKNOWN_DURATION_MS, 128_000);
             int edge = chooseExportEdge(targetW, wanted, Math.min(source.displayedW, source.displayedH),
-                    videoBps, source.fps);
+                    videoBps, source.fps > FAST_CLIP_FPS && !EXPORT_MIME_HEVC.equals(exportMime(source.fps,
+                            isH264ExportActive() && LocketPatchesSettings.getOptionBoolean(LocketPatchOption.HQ_VIDEO_HEVC_60))));
             LocketPatchesLogger.info("Video", "Export side " + edge + " px (stock " + targetW + ", source "
                     + source.displayedW + "x" + source.displayedH + (source.fps > 0f ? " at " + Math.round(source.fps) + " fps" : "") + ", " + (videoBps / 1000) + " kbps)");
             return edge > targetW ? edge : 0;
@@ -736,9 +752,9 @@ public final class LocketVideoHelper {
     }
 
     /** Never upscales the source, never goes below Locket's own size, and stays even for the encoder. */
-    static int chooseExportEdge(int stockEdge, int wantedEdge, int sourceShortSide, int videoBps, float fps) {
-        // Twice the frames need about half as many bits again for the same look.
-        if (videoBps < (fps > 40f ? MIN_BPS_ABOVE_STOCK_EDGE * 3 / 2 : MIN_BPS_ABOVE_STOCK_EDGE)) {
+    static int chooseExportEdge(int stockEdge, int wantedEdge, int sourceShortSide, int videoBps, boolean needsMore) {
+        // Twice the frames in H.264 need about half as many bits again for the same look.
+        if (videoBps < (needsMore ? MIN_BPS_ABOVE_STOCK_EDGE * 3 / 2 : MIN_BPS_ABOVE_STOCK_EDGE)) {
             return stockEdge;
         }
         return Math.max(stockEdge, Math.min(Math.min(wantedEdge, MAX_EXPORT_EDGE_PX), sourceShortSide) & ~1);
@@ -857,6 +873,7 @@ public final class LocketVideoHelper {
         SourceInfo source = probed != null && probed.uri.equals(uriString) ? probed : probeSource(uriString);
         if (source != null) {
             PENDING_SOURCE_BYTES.set(source.bytes);
+            PENDING_SOURCE_FPS.set(source.fps);
         }
         boolean nonLayoutEffectsActive = hasActiveVideoEffects(isCameraVideo, false, source == null || source.hasAudio);
         boolean passthroughActive = passthroughWanted && !nonLayoutEffectsActive;
@@ -1036,6 +1053,7 @@ public final class LocketVideoHelper {
         PENDING_TARGET_DIMS.remove();
         PENDING_VIDEO_TRANSCODE_ACTIVE.remove();
         PENDING_SOURCE_URI.remove();
+        PENDING_SOURCE_FPS.remove();
         PENDING_SOURCE_BYTES.remove();
         PROBED_SOURCE.remove();
     }

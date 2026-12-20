@@ -183,6 +183,7 @@ val highQualityMediaPatch = patch(
         applyPatchDefaultInMainApplication(PatchOptionId.HQ_VIDEO_BITRATE_KBPS, bitrateKbps.toString())
         val maxKb = (imageUploadMaxKb ?: 950).let { if (it == 0) 0 else it.coerceIn(300, 2000) }
         applyPatchDefaultInMainApplication(PatchOptionId.HQ_IMAGE_MAX_KB, maxKb.toString())
+        applyPatchDefaultInMainApplication(PatchOptionId.HQ_VIDEO_HEVC_60, "false")
         applyPatchDefaultInMainApplication(PatchOptionId.HQ_VIDEO_H264_EXPORT, (exportVideoAsH264 ?: true).toString())
 
         queueBundleMutations(
