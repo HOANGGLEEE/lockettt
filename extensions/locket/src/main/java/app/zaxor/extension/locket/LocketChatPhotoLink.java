@@ -3,6 +3,10 @@
 
 package app.zaxor.extension.locket;
 
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.Context;
 import android.os.Handler;
 import android.os.Looper;
@@ -19,9 +23,12 @@ import java.util.UUID;
  * feature on, the JavaScript side sends the one receiver of a new photo a message that points at that photo (see
  * {@code ChatPhotoLinkRewriter}), so the photo shows in the conversation with the caption next to it.
  *
- * <p>This class publishes what the JavaScript side needs and tells the user what the server said. Whether the
- * server accepts a message that points at the sender's own Locket was not known when this was written; the answer
- * is logged so that it can be read from the phone.
+ * <p>This class publishes what the JavaScript side needs and tells the user what the server said.
+ *
+ * <p>Version 1.65.47 sent the message the moment the photo was posted, and the server refused it on the user's
+ * phone (2026-12-20; the reason could not be read, the phone was not connected). Two things changed because of
+ * that: the message now waits {@link #DELAY_MS} so that the new Locket has reached the friend, and a refusal is
+ * shown with the server's own words, so that the user can pass them on without a cable.
  */
 public final class LocketChatPhotoLink {
 
@@ -29,6 +36,13 @@ public final class LocketChatPhotoLink {
     static final String TEXT_KEY = "reply_moment";
     /** Config value with the start of the message token. */
     static final String TOKEN_KEY = "client_token";
+    /** Config value with the wait before the message is sent, in milliseconds. */
+    static final String DELAY_KEY = "delayMs";
+    /**
+     * How long the message waits after the photo was posted. The server refused a message sent at once; whether
+     * waiting is what it needs is not known yet, so the wait is long enough to rule out "too early".
+     */
+    static final int DELAY_MS = 8000;
     /** Bridge tag of the server's answer. */
     static final String TAG = "replyMoment";
     /** Camera emoji: what a message says when the photo has no caption. */
@@ -55,8 +69,47 @@ public final class LocketChatPhotoLink {
         } else {
             LocketPatchesLogger.warn("ChatPhoto", "The server refused the message that points at the new photo: "
                     + problem);
-            toast(LocketI18n.tr("Ảnh đã gửi, nhưng máy chủ không cho đưa vào đoạn chat",
-                    "Photo sent, but the server did not add it to the chat"));
+            showRefusal(problem);
+        }
+    }
+
+    /** What the user reads when the server said no: the reason in the server's own words. */
+    static String refusalText(String problem) {
+        return LocketI18n.tr(
+                "Ảnh vẫn đã gửi như một Locket bình thường, chỉ không vào được đoạn chat.\n\nMáy chủ trả lời:\n",
+                "The photo was sent as a normal Locket, it just did not get into the chat.\n\nThe server said:\n")
+                + problem;
+    }
+
+    private static void showRefusal(String problem) {
+        new Handler(Looper.getMainLooper()).post(() -> {
+            Activity activity = LocketPatchesEntry.getCurrentActivity();
+            if (activity == null) {
+                toast(LocketI18n.tr("Máy chủ không cho đưa ảnh vào đoạn chat: ", "Not added to the chat: ") + problem);
+                return;
+            }
+            try {
+                new AlertDialog.Builder(activity, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                        .setTitle(LocketI18n.tr("Ảnh không vào được đoạn chat", "Photo not added to the chat"))
+                        .setMessage(refusalText(problem))
+                        .setNegativeButton(LocketI18n.tr("Đóng", "Close"), null)
+                        .setPositiveButton(LocketI18n.tr("Sao chép", "Copy"), (dialog, which) -> copy(activity, problem))
+                        .show();
+            } catch (RuntimeException e) {
+                LocketPatchesLogger.debug("ChatPhoto", "Dialog not shown: " + e);
+                toast(LocketI18n.tr("Máy chủ không cho đưa ảnh vào đoạn chat: ", "Not added to the chat: ") + problem);
+            }
+        });
+    }
+
+    private static void copy(Context context, String text) {
+        try {
+            ClipboardManager clipboard = (ClipboardManager) context.getSystemService(Context.CLIPBOARD_SERVICE);
+            if (clipboard != null) {
+                clipboard.setPrimaryClip(ClipData.newPlainText("Locket", text));
+            }
+        } catch (RuntimeException e) {
+            LocketPatchesLogger.debug("ChatPhoto", "Reason not copied: " + e);
         }
     }
 
@@ -97,7 +150,7 @@ public final class LocketChatPhotoLink {
         }
         new Handler(Looper.getMainLooper()).post(() -> {
             try {
-                Toast.makeText(context, text, Toast.LENGTH_SHORT).show();
+                Toast.makeText(context, text, Toast.LENGTH_LONG).show();
             } catch (RuntimeException e) {
                 LocketPatchesLogger.debug("ChatPhoto", "Toast not shown: " + e);
             }

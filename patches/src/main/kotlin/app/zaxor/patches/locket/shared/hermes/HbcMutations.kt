@@ -431,12 +431,14 @@ sealed interface HermesMutation {
 
     /**
      * [textKey] and [tokenKey] are the config values that switch it on (default text, start of the message token),
-     * [tag] is the bridge tag for the server's answer.
+     * [delayKey] is the config value with the wait before the message in milliseconds, [tag] is the bridge tag for
+     * the server's answer.
      */
     data class ChatPhotoLink(
         val textKey: String = "reply_moment",
         val tokenKey: String = "client_token",
         val tag: String = "replyMoment",
+        val delayKey: String = "delayMs",
     ) : HermesMutation {
         override val label: String
             get() = "ChatPhotoLink($tag)"
@@ -1493,8 +1495,10 @@ object HermesPatcher {
                     add("NativeModules"); add("VolumeKeyModule"); add("addListener"); add("locket"); add(":")
                 }
                 is HermesMutation.ChatPhotoLink -> {
-                    add(m.textKey); add(m.tokenKey); add(m.tag)
+                    add(m.textKey); add(m.tokenKey); add(m.tag); add(m.delayKey)
                     add("_createAndPostMoment"); add("apply"); add("postMomentV2"); add("recipients"); add("caption")
+                    add("Promise"); add("prototype"); add("resolve"); add("Function"); add("Array"); add("reduce")
+                    add("setTimeout")
                     add("length"); add("group"); add("group_id"); add("data"); add("md5"); add("canonical_uid")
                     add("slice"); add("msg"); add("receiver_uid"); add("moment_uid"); add("client_token")
                     add("sendChatMessageV2"); add("JSON"); add("stringify"); add("String"); add("then")

@@ -28,17 +28,19 @@ class ChatPhotoLinkPatchTest {
         assertEquals(constant(source, "TEXT_KEY"), mutation.textKey)
         assertEquals(constant(source, "TOKEN_KEY"), mutation.tokenKey)
         assertEquals(constant(source, "TAG"), mutation.tag)
+        assertEquals(constant(source, "DELAY_KEY"), mutation.delayKey)
         assertTrue("\"locket:\" + LocketChatPhotoLink.TAG + \":\"" in extensionSource("LocketBridgeDispatcher"))
     }
 
     @Test
-    fun `text and token are published only while the feature is on`() {
+    fun `text, token and wait are published only while the feature is on`() {
         val runtime = extensionSource("LocketPatchesRuntime")
         val start = runtime.indexOf("if (feature == LocketPatchFeature.CHAT_PHOTO_LINK)")
         assertTrue(start > runtime.indexOf("if (!active)"), "The values must come behind the check for an active feature.")
         val block = runtime.substring(start, runtime.indexOf("}", start))
         assertTrue("values.put(LocketChatPhotoLink.TEXT_KEY, LocketChatPhotoLink.DEFAULT_TEXT)" in block)
         assertTrue("values.put(LocketChatPhotoLink.TOKEN_KEY, LocketChatPhotoLink.newTokenStart())" in block)
+        assertTrue("values.put(LocketChatPhotoLink.DELAY_KEY, Integer.valueOf(LocketChatPhotoLink.DELAY_MS))" in block)
     }
 
     @Test

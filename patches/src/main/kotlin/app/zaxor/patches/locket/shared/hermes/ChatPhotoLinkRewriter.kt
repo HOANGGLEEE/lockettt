@@ -21,6 +21,12 @@ import app.zaxor.patches.locket.shared.hermes.HbcOpcodes.OP_START_GENERATOR
  * to exactly one friend and not to a group, send that friend a message that points at the new Locket, with the
  * caption as its text. The server's answer to that message goes to the extension, which tells the user.
  *
+ * The message is not sent at once: version 1.65.47 did that and the server refused it, so the request now waits
+ * ([HermesMutation.ChatPhotoLink.delayKey], milliseconds, published by the extension) until the new Locket has had
+ * time to reach the friend. Nothing in the bundle can be added as a new function, so the waiting part is built from
+ * functions that exist: a timer runs `steps.reduce(apply.bind(then), Promise.resolve(request))`, which is
+ * `Promise.resolve(request).then(send).then(JSON.stringify, String).then(tag.concat).then(report)`.
+ *
  * The extension switches it on by publishing the default text ([HermesMutation.ChatPhotoLink.textKey]) and the
  * start of the message token ([HermesMutation.ChatPhotoLink.tokenKey]) as config values.
  */
@@ -73,6 +79,12 @@ internal object ChatPhotoLinkRewriter {
         val (a, b, c, d, e) = free
         val f = free[5]
         val g = free[6]
+        // Once the request is built, the registers of the caption and of the friends are free as well.
+        val h = site.caption
+        val i = site.recipients
+        require(listOf(h, i).none { HbcDecoder.canReadBeforeWrite(origCode, listOf(site.insertOff), it) }) {
+            "Post function fn#${orig.index} still reads the caption or the friends after the answer."
+        }
         // The first argument of the last call, `postMomentV2(request)`, still sits in its slot.
         val request = orig.frameSize - CALL2_OUTGOING_SLOTS
 
@@ -83,7 +95,7 @@ internal object ChatPhotoLinkRewriter {
             label = mutation.label,
         )
         val cache = maxOf(orig.highestReadCacheIndex, HbcDecoder.maxUsedReadCacheIndex(inserted.code))
-        val asm = HbcAssembler(doc, initialReadCacheIndex = cache + 1, initialCapacity = inserted.code.size + 640)
+        val asm = HbcAssembler(doc, initialReadCacheIndex = cache + 1, initialCapacity = inserted.code.size + 1024)
         val stub = inserted.insertedAtPc
         val resume = inserted.origToNewPc.getValue(site.insertOff)
         asm.emitRaw(inserted.code)
@@ -142,10 +154,11 @@ internal object ChatPhotoLinkRewriter {
         asm.call3(e, a, e, c, f)
         asm.add(g, g, e) // g = token
 
-        // 5. sendChatMessageV2({msg, receiver_uid, moment_uid, client_token}), called the way Locket calls it.
+        // 5. The request {msg, receiver_uid, moment_uid, client_token} and how long it has to wait.
         asm.loadConstInt(c, 0)
         asm.getByVal(e, site.recipients, c)
         asm.jmpFalse(e, back)
+        asm.getProp(f, b, c, id(mutation.delayKey)) // f = wait in milliseconds; nothing published means no wait
         asm.newObject(b)
         asm.putNewOwnById(b, site.caption, id("msg"))
         asm.putNewOwnById(b, e, id("receiver_uid"))
@@ -154,41 +167,85 @@ internal object ChatPhotoLinkRewriter {
         asm.loadFromEnv(a, site.env, site.clientSlot)
         asm.jmpFalse(a, back)
         asm.getProp(a, a, c, id("sendChatMessageV2"))
-        asm.jmpFalse(a, back)
-        asm.call2(a, a, site.undefined, b)
-        asm.jmpFalse(a, back) // a = promise of the answer
+        asm.jmpFalse(a, back) // a = send, which Locket calls without a receiver; `then` does the same
 
-        // 6. answer.then(JSON.stringify, String).then(tag.concat.bind(tag)).then(addListener.bind(module))
-        asm.getGlobalObject(b)
-        asm.getProp(d, b, c, id("JSON"))
+        // 6. steps = [[send], [JSON.stringify, String], [tag.concat.bind(tag)], [addListener.bind(module)]]:
+        //    what each `then` of the chain gets.
+        asm.newArray(g, 4)
+        asm.newArray(d, 1)
+        asm.putOwnByIndex(d, a, 0)
+        asm.putOwnByIndex(g, d, 0)
+
+        asm.getGlobalObject(a)
+        asm.getProp(d, a, c, id("JSON"))
         asm.jmpFalse(d, back)
         asm.getProp(d, d, c, id("stringify"))
         asm.jmpFalse(d, back)
-        asm.getProp(e, b, c, id("String"))
+        asm.getProp(e, a, c, id("String"))
         asm.jmpFalse(e, back)
-        asm.getProp(f, a, c, id("then"))
-        asm.jmpFalse(f, back)
-        asm.call3(a, f, a, d, e)
+        asm.newArray(i, 2)
+        asm.putOwnByIndex(i, d, 0)
+        asm.putOwnByIndex(i, e, 1)
+        asm.putOwnByIndex(g, i, 1)
 
         asm.loadConstString(d, id("locket"))
         asm.loadConstString(e, id(":"))
         asm.add(d, d, e)
-        asm.loadConstString(f, id(mutation.tag))
-        asm.add(d, d, f)
+        asm.loadConstString(i, id(mutation.tag))
+        asm.add(d, d, i)
         asm.add(d, d, e) // d = "locket:<tag>:"
         asm.getProp(e, d, c, id("concat"))
-        asm.getProp(f, e, c, id("bind"))
-        asm.call2(e, f, e, d)
-        asm.getProp(f, a, c, id("then"))
-        asm.call2(a, f, a, e)
+        asm.getProp(i, e, c, id("bind"))
+        asm.call2(e, i, e, d)
+        asm.newArray(i, 1)
+        asm.putOwnByIndex(i, e, 0)
+        asm.putOwnByIndex(g, i, 2)
 
-        emitLoadBridgeModule(asm, stringIds, module = d, global = b, tmp = e, key = c, onMissing = back)
+        emitLoadBridgeModule(asm, stringIds, module = d, global = a, tmp = e, key = c, onMissing = back)
         asm.getProp(e, d, c, id("addListener"))
         asm.jmpFalse(e, back)
-        asm.getProp(f, e, c, id("bind"))
-        asm.call2(e, f, e, d)
-        asm.getProp(f, a, c, id("then"))
-        asm.call2(a, f, a, e)
+        asm.getProp(i, e, c, id("bind"))
+        asm.call2(e, i, e, d)
+        asm.newArray(i, 1)
+        asm.putOwnByIndex(i, e, 0)
+        asm.putOwnByIndex(g, i, 3)
+
+        // 7. chain = Function.prototype.apply.bind(Promise.prototype.then): chain(promise, [f, g]) is
+        //    promise.then(f, g). `reduce` hands it the promise so far and the next entry of the steps.
+        asm.getGlobalObject(a)
+        asm.getProp(d, a, c, id("Promise"))
+        asm.jmpFalse(d, back)
+        asm.getProp(e, d, c, id("prototype"))
+        asm.jmpFalse(e, back)
+        asm.getProp(e, e, c, id("then"))
+        asm.jmpFalse(e, back)
+        asm.getProp(i, a, c, id("Function"))
+        asm.jmpFalse(i, back)
+        asm.getProp(i, i, c, id("prototype"))
+        asm.jmpFalse(i, back)
+        asm.getProp(i, i, c, id("apply"))
+        asm.jmpFalse(i, back)
+        asm.getProp(h, i, c, id("bind"))
+        asm.call2(e, h, i, e) // e = chain
+
+        asm.getProp(i, d, c, id("resolve"))
+        asm.jmpFalse(i, back)
+        asm.call2(i, i, d, b) // i = Promise.resolve(request)
+
+        // 8. later = Array.prototype.reduce.bind(steps, chain).bind(undefined, start); setTimeout(later, wait)
+        asm.getProp(d, a, c, id("Array"))
+        asm.jmpFalse(d, back)
+        asm.getProp(d, d, c, id("prototype"))
+        asm.jmpFalse(d, back)
+        asm.getProp(d, d, c, id("reduce"))
+        asm.jmpFalse(d, back)
+        asm.getProp(h, d, c, id("bind"))
+        asm.call3(d, h, d, g, e)
+        asm.getProp(h, d, c, id("bind"))
+        asm.call3(d, h, d, site.undefined, i) // d = later
+        asm.getProp(e, a, c, id("setTimeout"))
+        asm.jmpFalse(e, back)
+        asm.call3(e, e, site.undefined, d, f)
 
         asm.bind(back)
         val end = asm.pc

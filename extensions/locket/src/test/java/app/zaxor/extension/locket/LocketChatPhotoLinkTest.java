@@ -56,6 +56,21 @@ public class LocketChatPhotoLinkTest {
     }
 
     @Test
+    public void aRefusalIsShownInTheServersWords() {
+        String problem = LocketChatPhotoLink.problemOf("{\"data\":{\"status\":404,\"errors\":[\"moment not found\"]}}");
+        String shown = LocketChatPhotoLink.refusalText(problem);
+        assertTrue(shown, shown.contains("404") && shown.contains("moment not found"));
+        assertTrue(shown, shown.endsWith(problem));
+    }
+
+    @Test
+    public void theMessageWaitsBeforeItIsSent() {
+        // Sent at once, the server refused it (1.65.47 on the phone, 2026-12-20).
+        assertTrue(LocketChatPhotoLink.DELAY_MS >= 3000 && LocketChatPhotoLink.DELAY_MS <= 15000);
+        assertEquals("delayMs", LocketChatPhotoLink.DELAY_KEY);
+    }
+
+    @Test
     public void itIsOffUntilSwitchedOn() {
         assertFalse(LocketPatchFeature.CHAT_PHOTO_LINK.defaultEnabled);
         assertEquals("\uD83D\uDCF7", LocketChatPhotoLink.DEFAULT_TEXT);
