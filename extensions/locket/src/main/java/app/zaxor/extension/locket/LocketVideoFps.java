@@ -12,7 +12,9 @@ import java.util.List;
 /**
  * Locket asks the camera for no frame rate and gets 30 fps. VisionCamera can be given a frame rate as a "constraint":
  * it first settles all streams and then asks the camera which rates they can run at, so a camera that cannot do 60
- * keeps working as before. Viewfinder, photos and video share one session, so the rate applies to all of them.
+ * keeps working as before. Viewfinder, photos and video share one session, so the rate applies to all of them, and
+ * at 60 fps all of them lose quality: the main camera of the Find X8 Ultra has seven sensor modes for the whole 4:3
+ * frame at 30 fps and a single one at 60, and a sent video has half the bits for each frame.
  */
 public final class LocketVideoFps {
 

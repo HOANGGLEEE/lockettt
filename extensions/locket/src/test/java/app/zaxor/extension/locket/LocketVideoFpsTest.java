@@ -44,12 +44,12 @@ public class LocketVideoFpsTest {
     }
 
     @Test
-    public void sixtyWithRoomForTheDarkIsTheDefault() {
+    public void theBestPictureIsTheDefault() {
         StringBuilder choices = new StringBuilder();
         for (LocketPatchOption.Preset preset : LocketPatchOption.HQ_VIDEO_FPS.presets) {
             choices.append(preset.value).append(' ');
         }
         assertEquals(LocketVideoFps.STOCK + " " + LocketVideoFps.AUTO + " " + LocketVideoFps.FIXED + " ", choices.toString());
-        assertEquals(LocketVideoFps.AUTO, LocketPatchOption.HQ_VIDEO_FPS.defaultValue);
+        assertEquals(LocketVideoFps.STOCK, LocketPatchOption.HQ_VIDEO_FPS.defaultValue);
     }
 }

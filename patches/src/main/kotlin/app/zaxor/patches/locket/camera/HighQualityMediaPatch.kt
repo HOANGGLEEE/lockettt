@@ -87,14 +87,14 @@ val highQualityMediaPatch = patch(
 
     val videoFps by stringOption(
         key = "videoFps",
-        default = "60auto",
+        default = "30",
         values = mapOf(
-            "30 fps (Stock)" to "30",
-            "60 fps, slower in the dark (Default)" to "60auto",
+            "30 fps, best picture (Default)" to "30",
+            "60 fps, slower in the dark" to "60auto",
             "60 fps always" to "60",
         ),
         title = "Camera video frame rate",
-        description = "60 fps where the camera offers it (also customizable in Locket Patches settings).",
+        description = "60 fps moves more smoothly where the camera offers it, but videos and photos lose quality (also customizable in Locket Patches settings).",
         required = false,
     ) { value -> value == null || value in setOf("30", "60auto", "60") }
 
@@ -178,7 +178,7 @@ val highQualityMediaPatch = patch(
         applyPatchDefaultInMainApplication(PatchOptionId.HQ_IMAGE_SIZE_PX, imgPx.toString())
         applyPatchDefaultInMainApplication(PatchOptionId.HQ_IMAGE_QUALITY_PCT, qualityPct.toString())
         applyPatchDefaultInMainApplication(PatchOptionId.HQ_VIDEO_RESOLUTION_PX, vidPx.toString())
-        applyPatchDefaultInMainApplication(PatchOptionId.HQ_VIDEO_FPS, videoFps ?: "60auto")
+        applyPatchDefaultInMainApplication(PatchOptionId.HQ_VIDEO_FPS, videoFps ?: "30")
         applyPatchDefaultInMainApplication(PatchOptionId.HQ_MAX_RECORDING_SEC, durSec.toString())
         applyPatchDefaultInMainApplication(PatchOptionId.HQ_VIDEO_BITRATE_KBPS, bitrateKbps.toString())
         val maxKb = (imageUploadMaxKb ?: 950).let { if (it == 0) 0 else it.coerceIn(300, 2000) }
