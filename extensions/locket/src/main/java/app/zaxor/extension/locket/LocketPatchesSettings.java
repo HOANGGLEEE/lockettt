@@ -1166,10 +1166,6 @@ public final class LocketPatchesSettings {
                 return getOptionBoolean(option)
                         ? LocketI18n.tr("Flash sau nhanh", "Fast back flash")
                         : LocketI18n.tr("Flash sau gốc", "Stock back flash");
-            case HQ_VIDEO_HEVC_60:
-                return getOptionBoolean(option)
-                        ? LocketI18n.tr("60 fps HEVC", "60 fps HEVC")
-                        : LocketI18n.tr("60 fps H.264", "60 fps H.264");
             case HQ_VIDEO_H264_EXPORT:
                 return getOptionBoolean(option)
                         ? LocketI18n.tr("Video H.264", "H.264 video")

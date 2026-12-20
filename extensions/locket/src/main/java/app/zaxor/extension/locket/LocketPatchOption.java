@@ -81,13 +81,13 @@ public enum LocketPatchOption {
             Type.PRESET_CHOICE,
             0,
             0,
-            "30",
+            "60auto",
             "",
             "Video frame rate",
-            "The camera goes up to 60 fps only while it records, so viewfinder and photos keep their full quality. Videos move more smoothly, but each frame is a little less sharp than at 30. Applies when the camera opens again",
+            "60 fps looks smoother, at the recording resolution chosen above. Cameras that cannot do it stay at 30. Applies when the camera opens again",
             new Preset[]{
-                    new Preset("30 fps, sharpest frames (Default)", "30"),
-                    new Preset("60 fps, slower in the dark", "60auto"),
+                    new Preset("30 fps (Stock)", "30"),
+                    new Preset("60 fps, slower in the dark (Default)", "60auto"),
                     new Preset("60 fps always (darker in the dark)", "60"),
             },
             true
@@ -1104,21 +1104,6 @@ public enum LocketPatchOption {
             "Lights the LED as soon as the shutter is pressed and takes the photo in its light, instead of the slower metering flash and main flash (restart needed)",
             new Preset[0],
             false
-    ),
-    HQ_VIDEO_HEVC_60(
-            "hq_video_hevc_60",
-            LocketPatchFeature.HIGH_QUALITY_MEDIA,
-            "lp_opt_hq_video_hevc_60",
-            null,
-            Type.BOOL,
-            0,
-            1,
-            "false",
-            "",
-            "Sharper 60 fps videos (HEVC)",
-            "Clips with more than 40 fps are sent as HEVC, which keeps them sharp at the same file size. Turn off if a friend cannot play them",
-            new Preset[0],
-            true
     ),
     HQ_VIDEO_H264_EXPORT(
             "hq_video_h264_export",

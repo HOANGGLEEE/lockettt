@@ -934,8 +934,6 @@ public final class LocketI18n {
                 return "Rung khi bấm chụp";
             case REAR_FLASH_FAST:
                 return "Flash camera sau kiểu nhanh";
-            case HQ_VIDEO_HEVC_60:
-                return "Video 60 fps nét hơn (HEVC)";
             case HQ_VIDEO_H264_EXPORT:
                 return "Luôn gửi video dạng H.264";
             case VIEWFINDER_RENDER_MODE:
@@ -1235,7 +1233,7 @@ public final class LocketI18n {
             case HQ_IMAGE_QUALITY_PCT:
                 return "Mức chất lượng nén ảnh JPEG (80–100%)";
             case HQ_VIDEO_FPS:
-                return "Camera chỉ lên 60 fps trong lúc quay, khung ngắm và ảnh chụp giữ nguyên độ nét. Video mượt hơn nhưng từng khung hình kém nét hơn 30 một chút. Có tác dụng khi camera mở lại";
+                return "60 fps chuyển động mượt hơn, vẫn theo độ phân giải quay bạn chọn. Camera nào không hỗ trợ thì giữ 30. Có tác dụng khi camera mở lại";
             case HQ_VIDEO_RESOLUTION_PX:
                 return "Cỡ camera quay. Video gửi đi tối đa 1080p; quay 4K thì bản gửi nét hơn nhưng xử lý lâu hơn";
             case HQ_MAX_RECORDING_SEC:
@@ -1344,8 +1342,6 @@ public final class LocketI18n {
                 return "Chỉ thay bằng ảnh cảm biến khi ảnh đó nét gần bằng khung ngắm; ảnh bị rung tay hay lệch nét thì giữ ảnh khung ngắm như bạn thấy lúc bấm";
             case REAR_FLASH_FAST:
                 return "Bấm chụp là đèn LED sáng ngay và máy chụp luôn dưới ánh đèn đó, thay cho kiểu nháy thử rồi mới nháy chính chậm hơn (cần mở lại app)";
-            case HQ_VIDEO_HEVC_60:
-                return "Clip trên 40 fps được gửi bằng HEVC, cùng dung lượng mà nét hơn hẳn. Tắt nếu có bạn bè không xem được";
             case HQ_VIDEO_H264_EXPORT:
                 return "Nén bằng phần cứng của máy cho cả clip AV1, HEVC, Dolby Vision và chuyển HDR về màu thường";
             case VIEWFINDER_RENDER_MODE:
@@ -1657,8 +1653,8 @@ public final class LocketI18n {
                 if ("100".equals(v)) return "100% (Tối đa — dễ lỗi trên 1440px)";
                 return preset.label;
             case HQ_VIDEO_FPS:
-                if ("30".equals(v)) return "30 fps, nét nhất (Mặc định)";
-                if ("60auto".equals(v)) return "60 fps, tối thì tự hạ";
+                if ("30".equals(v)) return "30 fps (Gốc)";
+                if ("60auto".equals(v)) return "60 fps, tối thì tự hạ (Mặc định)";
                 if ("60".equals(v)) return "60 fps cố định (thiếu sáng sẽ tối)";
                 return preset.label;
             case HQ_VIDEO_RESOLUTION_PX:
