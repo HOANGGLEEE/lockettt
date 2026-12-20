@@ -1,25 +1,28 @@
 // extensions/locket/src/main/java/app/zaxor/extension/locket/LocketVideoFps.java
-// Java / Android API 26+ / 60 fps for the camera, where the camera offers it
+// Java / Android API 26+ / 60 fps while a video is being recorded, where the camera offers it
 
 package app.zaxor.extension.locket;
 
+import android.hardware.camera2.CaptureRequest;
+import android.os.SystemClock;
 import android.util.Range;
 
+import java.lang.ref.WeakReference;
 import java.lang.reflect.Array;
 import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Locket asks the camera for no frame rate and gets 30 fps. VisionCamera can be given a frame rate as a "constraint":
- * it first settles all streams and then asks the camera which rates they can run at, so a camera that cannot do 60
- * keeps working as before. Viewfinder, photos and video share one session, so the rate applies to all of them, and
- * at 60 fps all of them lose quality: the main camera of the Find X8 Ultra has seven sensor modes for the whole 4:3
- * frame at 30 fps and a single one at 60, and a sent video has half the bits for each frame.
+ * Locket asks the camera for no frame rate and gets 30 fps. Viewfinder, photos and video share one session, and at
+ * 60 fps all of them lose quality: the main camera of the Find X8 Ultra has seven sensor modes for the whole 4:3 frame
+ * at 30 fps and a single one at 60. So the session is opened as Locket wants it, and only the requests sent while a
+ * video is being recorded ask for 60 fps. CameraX sends a new request when the video stream is added at the start and
+ * again when it is taken away at the end, so viewfinder and photos are back to normal after the recording.
  */
 public final class LocketVideoFps {
 
     static final String STOCK = "30";
-    /** 60 in good light, slower in the dark, so that photos taken from the viewfinder stay bright. */
+    /** 60 in good light, slower in the dark, so that the video stays bright. */
     static final String AUTO = "60auto";
     static final String FIXED = "60";
 
@@ -40,8 +43,24 @@ public final class LocketVideoFps {
         return AUTO.equals(mode) || FIXED.equals(mode);
     }
 
-    /** Hooked at the start of VisionCamera's constraint resolver: the list with a frame rate at its end. */
+    /** Set between {@link #addConstraint} and {@link #pick}, which run on one thread. */
+    private static final ThreadLocal<Boolean> ASKED = new ThreadLocal<>();
+    /** The time CameraX gets to start the recording before {@code isRecording()} counts. */
+    private static final long START_MS = 2000L;
+
+    /** What the running session can do above 30 fps, or {@code null}. */
+    private static volatile Range<Integer> fast;
+    private static volatile WeakReference<Object> recorder = new WeakReference<>(null);
+    private static volatile long startedAt;
+    private static volatile boolean applied;
+
+    /**
+     * Hooked at the start of VisionCamera's constraint resolver. With a frame rate in the list, it asks the camera
+     * which rates these streams can run at, and {@link #pick} gets to see the answer.
+     */
     public static Object[] addConstraint(Object[] constraints) {
+        ASKED.remove();
+        fast = null;
         try {
             if (constraints == null || !isOn()) {
                 return constraints;
@@ -60,21 +79,23 @@ public final class LocketVideoFps {
             System.arraycopy(constraints, 0, more, 0, constraints.length);
             more[constraints.length] = wrapper.getConstructor(rate)
                     .newInstance(rate.getConstructor(double.class).newInstance((double) WANTED));
+            ASKED.set(Boolean.TRUE);
             return more;
         } catch (ReflectiveOperationException | RuntimeException e) {
-            LocketPatchesLogger.warn("Video", "Kept the stock frame rate: " + e);
+            LocketPatchesLogger.warn("Video", "Frame rates not asked for: " + e);
             return constraints;
         }
     }
 
     /**
-     * Hooked where VisionCamera has chosen a rate among those the camera offers for exactly these streams.
-     * {@code null} leaves the rate open, as Locket does.
+     * Hooked where VisionCamera has chosen a rate among those the camera offers for exactly these streams. Remembers
+     * the one for recordings and answers {@code null}, which opens the session without a rate, as Locket does.
      */
     public static Range<Integer> pick(Iterable<?> offered, Range<Integer> chosen) {
-        if (!isOn()) {
+        if (!Boolean.TRUE.equals(ASKED.get())) {
             return chosen;
         }
+        ASKED.remove();
         try {
             List<Range<?>> ranges = new ArrayList<>();
             for (Object range : offered) {
@@ -85,12 +106,57 @@ public final class LocketVideoFps {
                 pairs[i] = new int[]{(Integer) ranges.get(i).getLower(), (Integer) ranges.get(i).getUpper()};
             }
             int best = choose(pairs, FIXED.equals(mode()));
-            LocketPatchesLogger.info("Video", "Camera frame rate " + (best < 0 ? "left open" : ranges.get(best))
+            fast = best < 0 ? null : Range.create(pairs[best][0], pairs[best][1]);
+            LocketPatchesLogger.info("Video", "Recordings at " + (fast == null ? "the stock rate" : fast + " fps")
                     + ", offered " + ranges);
-            return best < 0 ? null : Range.create(pairs[best][0], pairs[best][1]);
         } catch (RuntimeException e) {
-            LocketPatchesLogger.warn("Video", "Left the frame rate open: " + e);
-            return null;
+            LocketPatchesLogger.warn("Video", "Frame rates not readable: " + e);
+        }
+        return null;
+    }
+
+    /** Hooked at the start of VisionCamera's {@code startRecording()}, before CameraX adds the video stream. */
+    public static void onRecordingStart(Object videoRecorder) {
+        recorder = new WeakReference<>(videoRecorder);
+        startedAt = SystemClock.uptimeMillis();
+    }
+
+    /** Hooked at the start of {@code stopRecording()} and {@code cancelRecording()}. */
+    public static void onRecordingStop() {
+        recorder = new WeakReference<>(null);
+    }
+
+    /** Hooked where CameraX has filled in a request for the camera and is about to send it. */
+    public static void onRequest(CaptureRequest.Builder request) {
+        Range<Integer> rate = fast;
+        boolean wanted = rate != null && isRecording();
+        if (wanted) {
+            try {
+                request.set(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, rate);
+            } catch (RuntimeException e) {
+                LocketPatchesLogger.warn("Video", "Recording keeps the stock frame rate: " + e);
+                return;
+            }
+        }
+        if (wanted != applied) {
+            applied = wanted;
+            LocketPatchesLogger.info("Video", wanted ? "Recording asks for " + rate + " fps" : "Back to the stock frame rate");
+        }
+    }
+
+    private static boolean isRecording() {
+        Object current = recorder.get();
+        if (current == null) {
+            return false;
+        }
+        if (SystemClock.uptimeMillis() - startedAt < START_MS) {
+            return true;
+        }
+        try {
+            // A recording can also end by itself, without stopRecording().
+            return Boolean.TRUE.equals(current.getClass().getMethod("isRecording").invoke(current));
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            return false;
         }
     }
 

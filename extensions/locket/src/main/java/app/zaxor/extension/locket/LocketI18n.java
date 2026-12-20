@@ -1235,7 +1235,7 @@ public final class LocketI18n {
             case HQ_IMAGE_QUALITY_PCT:
                 return "Mức chất lượng nén ảnh JPEG (80–100%)";
             case HQ_VIDEO_FPS:
-                return "30 fps cho hình đẹp nhất. 60 fps chuyển động mượt hơn nhưng cả video lẫn ảnh chụp đều giảm chất lượng, vì camera phải bỏ các chế độ cảm biến tốt hơn. Có tác dụng khi camera mở lại";
+                return "Camera chỉ lên 60 fps trong lúc quay, khung ngắm và ảnh chụp giữ nguyên độ nét. Video mượt hơn nhưng từng khung hình kém nét hơn 30 một chút. Có tác dụng khi camera mở lại";
             case HQ_VIDEO_RESOLUTION_PX:
                 return "Cỡ camera quay. Video gửi đi tối đa 1080p; quay 4K thì bản gửi nét hơn nhưng xử lý lâu hơn";
             case HQ_MAX_RECORDING_SEC:
@@ -1657,7 +1657,7 @@ public final class LocketI18n {
                 if ("100".equals(v)) return "100% (Tối đa — dễ lỗi trên 1440px)";
                 return preset.label;
             case HQ_VIDEO_FPS:
-                if ("30".equals(v)) return "30 fps, hình đẹp nhất (Mặc định)";
+                if ("30".equals(v)) return "30 fps, nét nhất (Mặc định)";
                 if ("60auto".equals(v)) return "60 fps, tối thì tự hạ";
                 if ("60".equals(v)) return "60 fps cố định (thiếu sáng sẽ tối)";
                 return preset.label;

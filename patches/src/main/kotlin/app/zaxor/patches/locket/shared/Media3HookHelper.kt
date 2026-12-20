@@ -785,7 +785,22 @@ private val frameRateChoiceFingerprint = Fingerprint(
     strings = listOf("getSupportedFrameRateRanges(...)"),
 )
 
-/** Asks for 60 fps through VisionCamera's own constraints (`LocketVideoFps`), which Locket leaves empty. */
+/** VisionCamera's recorder; only its implementation has code in `startRecording`. */
+private val startRecordingFingerprint = Fingerprint(
+    name = "startRecording",
+    returnType = "Lcom/margelo/nitro/core/Promise;",
+    strings = listOf("onRecordingFinished", "onRecordingError"),
+)
+
+/** CameraX (camera-pipe) fills in every repeating and single request here. */
+private val buildCaptureRequestFingerprint = Fingerprint(
+    strings = listOf("Building CaptureRequest for ", "requiredParameters", "graphParameters"),
+)
+
+/**
+ * 60 fps while recording (`LocketVideoFps`): the session's resolver is asked which rates the camera offers but stays
+ * at Locket's, and the requests sent between start and stop of a recording carry the faster rate.
+ */
 internal fun hookVideoFrameRate() {
     val resolver = constraintResolverFingerprint.method
     val constraints = "[Lcom/margelo/nitro/camera/Constraint;"
@@ -814,6 +829,30 @@ internal fun hookVideoFrameRate() {
             invoke-static { ${choice.smaliRegisterName((offered as OneRegisterInstruction).registerA)}, $chosen }, $LOCKET_VIDEO_FPS_CLASS->pick(Ljava/lang/Iterable;Landroid/util/Range;)Landroid/util/Range;
             move-result-object $chosen
         """.trimIndent(),
+    )
+
+    val recorder = mutableClassDefBy(startRecordingFingerprint.method.definingClass)
+    val self = "p0 .. p0"
+    startRecordingFingerprint.method.addInstructions(
+        0,
+        "invoke-static/range { $self }, $LOCKET_VIDEO_FPS_CLASS->onRecordingStart(Ljava/lang/Object;)V",
+    )
+    for (name in listOf("stopRecording", "cancelRecording")) {
+        val end = recorder.methods.singleOrNull { it.name == name && it.parameterTypes.isEmpty() && it.implementation != null }
+            ?: throw PatchException("VisionCamera's recorder has no $name().")
+        end.addInstructions(0, "invoke-static {}, $LOCKET_VIDEO_FPS_CLASS->onRecordingStop()V")
+    }
+
+    val builder = "Landroid/hardware/camera2/CaptureRequest\$Builder;"
+    val fill = buildCaptureRequestFingerprint.method
+    val buildIndex = fill.instructions.withIndex().singleOrNull { (_, instruction) ->
+        instruction.opcode == Opcode.INVOKE_VIRTUAL &&
+            (instruction as ReferenceInstruction).reference.toString() == "$builder->build()Landroid/hardware/camera2/CaptureRequest;"
+    }?.index ?: throw PatchException("Expected one built request in ${fill.definingClass}.")
+    val request = fill.smaliRegisterName((fill.instructions[buildIndex] as FiveRegisterInstruction).registerC)
+    fill.addInstructions(
+        buildIndex,
+        "invoke-static/range { $request .. $request }, $LOCKET_VIDEO_FPS_CLASS->onRequest($builder)V",
     )
 }
 

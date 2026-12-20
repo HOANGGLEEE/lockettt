@@ -84,9 +84,9 @@ public enum LocketPatchOption {
             "30",
             "",
             "Video frame rate",
-            "30 fps gives the best picture. 60 fps moves more smoothly, but videos and photos lose quality, because the camera has to leave its better sensor modes. Applies when the camera opens again",
+            "The camera goes up to 60 fps only while it records, so viewfinder and photos keep their full quality. Videos move more smoothly, but each frame is a little less sharp than at 30. Applies when the camera opens again",
             new Preset[]{
-                    new Preset("30 fps, best picture (Default)", "30"),
+                    new Preset("30 fps, sharpest frames (Default)", "30"),
                     new Preset("60 fps, slower in the dark", "60auto"),
                     new Preset("60 fps always (darker in the dark)", "60"),
             },
