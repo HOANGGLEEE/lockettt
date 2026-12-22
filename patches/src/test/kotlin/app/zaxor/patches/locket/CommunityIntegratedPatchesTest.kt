@@ -230,6 +230,7 @@ class CommunityIntegratedPatchesTest {
             TaggedMutation("Local friend feed mute", HermesMutation.LocalFriendMute()),
             TaggedMutation("Custom recipient lists", HermesMutation.SendLists()),
             TaggedMutation("Photo replies in chat", HermesMutation.ChatPhotoLink()),
+            TaggedMutation("Link captions", HermesMutation.LinkCaption()),
             TaggedMutation("Bulk save moments", HermesMutation.BulkSaveMoments),
             TaggedMutation("Chat conversation export", HermesMutation.ChatExport),
             TaggedMutation("Video autoplay & data saver", HermesMutation.VideoPlaybackControl()),

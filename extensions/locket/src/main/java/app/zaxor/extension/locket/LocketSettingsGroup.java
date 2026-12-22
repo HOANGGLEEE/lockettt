@@ -56,7 +56,7 @@ enum LocketSettingsGroup {
     CAPTIONS(Area.SHARE, "ic_captions", "Chú thích", "Captions",
             "Mẫu chữ, nhạc đang nghe, thời tiết, vị trí, bình chọn",
             "Templates, now playing, weather, location, polls",
-            UNLIMITED_CAPTIONS, UNLOCK_OVERLAYS, GRANULAR_CAPTION_FILTERS, VIETNAMESE_CAPTION_PRESETS,
+            UNLIMITED_CAPTIONS, LINK_CAPTION, UNLOCK_OVERLAYS, GRANULAR_CAPTION_FILTERS, VIETNAMESE_CAPTION_PRESETS,
             CAPTION_TEMPLATES_STUDIO, POLL_STREAK_ZODIAC_CAPTIONS, LIVE_NOW_PLAYING_SYNC, MUSIC_CAPTION_SPOOFER,
             WEATHER_LOCATION_SPOOFER, FIX_WEATHER_LOCATION_OVERLAYS, ZODIAC_SEASON_SPOOFER),
     SAVING(Area.SHARE, "ic_save", "Lưu & chia sẻ", "Saving & sharing",

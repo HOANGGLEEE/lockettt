@@ -444,6 +444,14 @@ sealed interface HermesMutation {
             get() = "ChatPhotoLink($tag)"
     }
 
+    /** [configKey] is the config value that switches it on, see [LinkCaptionRewriter]. */
+    data class LinkCaption(
+        val configKey: String = "linkCaptionData",
+    ) : HermesMutation {
+        override val label: String
+            get() = "LinkCaption($configKey)"
+    }
+
     data object BulkSaveMoments : HermesMutation {
         override val label: String
             get() = "BulkSaveMoments"
@@ -788,6 +796,9 @@ object HermesPatcher {
                     is HermesMutation.ChatPhotoLink -> {
                         add(stringIds.getValue("_createAndPostMoment"))
                     }
+                    is HermesMutation.LinkCaption -> {
+                        add(stringIds.getValue("_createAndPostMoment"))
+                    }
                     is HermesMutation.BulkSaveMoments -> {
                         add(stringIds.getValue("HistoryProvider"))
                     }
@@ -980,6 +991,8 @@ object HermesPatcher {
                         appliedSites.addAll(SendListsRewriter.apply(doc, stringIds, m).sites)
                     is HermesMutation.ChatPhotoLink ->
                         appliedSites.addAll(ChatPhotoLinkRewriter.apply(doc, stringIds, m).sites)
+                    is HermesMutation.LinkCaption ->
+                        appliedSites.addAll(LinkCaptionRewriter.apply(doc, stringIds, m).sites)
                     is HermesMutation.BulkSaveMoments ->
                         appliedSites.addAll(Wave5Stage2Rewriter.applyBulkSaveMoments(doc, stringIds, m).sites)
                     is HermesMutation.ChatExport ->
@@ -1505,6 +1518,15 @@ object HermesPatcher {
                     add("concat"); add("bind")
                     add("RNFBConfigModule"); add("__turboModuleProxy"); add("nativeModuleProxy"); add("getConstants")
                     add("NativeModules"); add("VolumeKeyModule"); add("addListener"); add("locket"); add(":")
+                }
+                is HermesMutation.LinkCaption -> {
+                    add(m.configKey)
+                    add("_createAndPostMoment"); add("apply"); add("overlays"); add("caption"); add("data"); add("type")
+                    add("standard"); add("text"); add("indexOf"); add("http"); add("slice"); add("split"); add("\n")
+                    add(" "); add("://"); add("replace"); add(""); add("trim"); add("/"); add("url"); add("JSON")
+                    add("stringify"); add("parse"); add("link"); add("payload"); add("alt_text"); add(":")
+                    add("overlay_id"); add("concat")
+                    add("RNFBConfigModule"); add("__turboModuleProxy"); add("nativeModuleProxy"); add("getConstants")
                 }
                 is HermesMutation.LocalFriendMute -> {
                     add("isVisibleInHistory"); add("user"); add("group_id")

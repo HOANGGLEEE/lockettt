@@ -372,6 +372,8 @@ public final class LocketI18n {
                 return "Khóa ứng dụng & Chat bằng sinh trắc học";
             case CHAT_PHOTO_LINK:
                 return "Trả lời bằng ảnh trong chat";
+            case LINK_CAPTION:
+                return "Gắn liên kết vào ảnh";
             case SEND_LISTS:
                 return "Danh sách người nhận tùy chỉnh";
             case LOCAL_FRIEND_MUTE:
@@ -666,6 +668,8 @@ public final class LocketI18n {
                 return "Khóa Locket và/hoặc mục Chat bằng vân tay, khuôn mặt hoặc mã PIN kèm màn chắn che ảnh xem trước đa nhiệm";
             case CHAT_PHOTO_LINK:
                 return "Ảnh hoặc video gửi cho đúng một người cũng hiện trong đoạn chat với người đó, chú thích của ảnh làm lời nhắn. Tin nhắn đi sau khoảng 8 giây, giữ Locket mở tới khi có thông báo. Đang thử nghiệm";
+            case LINK_CAPTION:
+                return "Dán một đường link (TikTok, YouTube...) vào ô chú thích, ảnh gửi đi sẽ mang liên kết đó; chữ viết thêm là tên liên kết. iPhone hiện thẻ có phát nhạc, Locket này hiện chữ gạch chân bấm để mở. Đang thử nghiệm";
             case SEND_LISTS:
                 return "Thêm ô Danh sách vào chỗ chọn bạn bè khi gửi: lưu sẵn từng nhóm bạn rồi chọn cả nhóm bằng một chạm";
             case LOCAL_FRIEND_MUTE:
