@@ -50,6 +50,8 @@ public final class LocketBridgeDispatcher {
     public static final String TAG_SEND_LISTS = "locket:" + LocketSendLists.CHANNEL + ":";
     /** The server's answer to a message that points at a new photo, see {@link LocketChatPhotoLink}. */
     public static final String TAG_CHAT_PHOTO = "locket:" + LocketChatPhotoLink.TAG + ":";
+    /** A link caption says whether its photo is the current one, see {@link LocketLinkPlayer}. */
+    public static final String TAG_LINK_PLAYER = "locket:" + LocketLinkPlayer.TAG + ":";
     public static final String TAG_MOMENTS = "locket:moments:";
     public static final String TAG_CHAT = "locket:chat:";
     public static final String TAG_GROUP_UNREAD = "locket:unread:";
@@ -239,6 +241,10 @@ public final class LocketBridgeDispatcher {
         }
         if (raw.startsWith(TAG_CHAT_PHOTO)) {
             LocketChatPhotoLink.onAnswer(raw.substring(TAG_CHAT_PHOTO.length()));
+            return true;
+        }
+        if (raw.startsWith(TAG_LINK_PLAYER)) {
+            LocketLinkPlayer.onReport(raw.substring(TAG_LINK_PLAYER.length()));
             return true;
         }
         if (raw.startsWith(TAG_MOMENTS)) {

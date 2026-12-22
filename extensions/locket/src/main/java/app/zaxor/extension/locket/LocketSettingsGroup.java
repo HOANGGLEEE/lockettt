@@ -52,7 +52,7 @@ enum LocketSettingsGroup {
             "Gửi từ thư viện, âm thanh, tốc độ, nhạc nền, tự phát",
             "Library upload, sound, speed, music, autoplay",
             VIDEO_UPLOAD, MICROPHONE_AUDIO, VIDEO_SPEED_AND_MUTE, VIDEO_BGM_VOICE_FX, VIDEO_FILTERS_AND_STAMP,
-            BOOMERANG_SLIDESHOW, VIDEO_PASSTHROUGH, VIDEO_PLAYBACK_CONTROL),
+            BOOMERANG_SLIDESHOW, VIDEO_PASSTHROUGH, VIDEO_PLAYBACK_CONTROL, LINK_PLAYER),
     CAPTIONS(Area.SHARE, "ic_captions", "Chú thích", "Captions",
             "Mẫu chữ, nhạc đang nghe, thời tiết, vị trí, bình chọn",
             "Templates, now playing, weather, location, polls",

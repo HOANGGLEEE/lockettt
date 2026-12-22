@@ -142,6 +142,7 @@ import app.zaxor.patches.locket.widget.vipWidgetStudioPatch
 import app.zaxor.patches.locket.widget.widgetStylePatch
 import app.zaxor.patches.locket.share.chatPhotoLinkPatch
 import app.zaxor.patches.locket.camera.linkCaptionPatch
+import app.zaxor.patches.locket.history.linkPlayerPatch
 import app.zaxor.patches.locket.share.sendListsPatch
 import app.zaxor.patches.locket.widget.widgetControlPatch
 import java.io.File
@@ -251,6 +252,7 @@ class ExtensionSyncTest {
         sendListsPatch,
         chatPhotoLinkPatch,
         linkCaptionPatch,
+        linkPlayerPatch,
         cameraGesturesAndRemotePatch,
         usernameLookupBypassPatch,
         keepDeletedMomentsPatch,
@@ -312,7 +314,7 @@ class ExtensionSyncTest {
             Constants.CATEGORY_FEED_PRIVACY,
             Constants.CATEGORY_SYSTEM_TOOLS,
         )
-        assertEquals(141, allPatches.size)
+        assertEquals(142, allPatches.size)
         for (patch in allPatches) {
             assertFalse(patch.name.isNullOrBlank(), "Patch name must not be blank.")
             assertFalse(patch.description.isNullOrBlank(), "Patch ${patch.name} missing description.")
@@ -354,7 +356,7 @@ class ExtensionSyncTest {
             }
             .map { it.name to it.readText() }
             .toList()
-        assertEquals(141, patchSources.size, "Expected 141 Kotlin Locket patch files.")
+        assertEquals(142, patchSources.size, "Expected 142 Kotlin Locket patch files.")
 
         // 1. Parse all enum feature IDs and runtimeConfigKeys from LocketPatchFeature.java.
         val enumEntryRegex = Regex(
@@ -364,7 +366,7 @@ class ExtensionSyncTest {
         val javaFeatureEntries = enumEntryRegex.findAll(featureJava).toList()
         val javaFeatureIds = javaFeatureEntries.map { it.groupValues[1] }.toSet()
         val javaConfigKeys = javaFeatureEntries.mapNotNull { it.groupValues[4].takeIf(String::isNotEmpty) }.toSet()
-        assertEquals(140, javaFeatureIds.size, "Expected 140 feature entries in LocketPatchFeature.java.")
+        assertEquals(141, javaFeatureIds.size, "Expected 141 feature entries in LocketPatchFeature.java.")
 
         // 2. Every PatchFeatureId.* constant matches a LocketPatchFeature.id 1-to-1.
         val kotlinFeatureIds = setOf(
@@ -465,6 +467,7 @@ class ExtensionSyncTest {
             PatchFeatureId.SEND_LISTS,
             PatchFeatureId.CHAT_PHOTO_LINK,
             PatchFeatureId.LINK_CAPTION,
+            PatchFeatureId.LINK_PLAYER,
             PatchFeatureId.CAMERA_GESTURES_REMOTE,
             PatchFeatureId.USERNAME_LOOKUP_BYPASS,
             PatchFeatureId.KEEP_DELETED_MOMENTS,
@@ -516,7 +519,7 @@ class ExtensionSyncTest {
             .findAll(patchSources.joinToString("\n") { it.second })
             .map { it.groupValues[1] }
             .toSet()
-        assertEquals(140, markedConsts.size, "All 140 PatchFeatureId constants must be marked applied by patches.")
+        assertEquals(141, markedConsts.size, "All 141 PatchFeatureId constants must be marked applied by patches.")
 
         // 4. Every configKey used in runtime-guarded Hermes mutations is declared in LocketPatchFeature or LocketPatchOption.
         val optionEntryRegex = Regex(
@@ -745,7 +748,7 @@ class ExtensionSyncTest {
         assertEquals(197, appliedDefaultConsts.size, "All 197 PatchOptionId constants must register defaults in patches.")
 
         val guardKeyRegex = Regex(
-            """(?:GuardWithRNFBConfig|GuardIntWithRNFBConfig|GuardDoubleWithRNFBConfig|UpgradeCameraQualityAndVideoConfig|UnlockAllCaptionOverlays|UnlockQrCode|UnlockMomentSavingAndSharing|CustomQuickReactions|GuardChatReadReceipts|GhostMomentManualView|UnlockUnsendAndDelete|UnlockUnlimitedCaptions|UnmirrorFrontCameraSelfie|ForceGoldAvatarRing|ForceSelfGoldBadge|BypassCaptureMethodTakePhoto|GuardInitialCameraFacing|FilterSnapshotFallbackCatch|UnlockCatchUpPreview|ZoomTapStops|ExactTimestamps|AntiUnsend|CopyText|StreakNudgeSilencer|InjectVietnameseCaptionPresets|UnlockMonthlyRewind247|DefaultStartTab|SelfieScreenFlash|AlwaysOnTorch|LocalFriendMute|VideoPlaybackControl|KeepDeletedMoments|ShowEmailLogin|AlwaysShowZoomButton|UnlockCameraDebugOverlay|UnlockGroupsAndRollcall|SpoofMusicCaption|SpoofStarSignSeason|ForceSelfCelebrityBadge|UnlockHistoryCacheAndEvents|LinkCaption)\([^)]*configKey\s*=\s*"([^"]+)"""",
+            """(?:GuardWithRNFBConfig|GuardIntWithRNFBConfig|GuardDoubleWithRNFBConfig|UpgradeCameraQualityAndVideoConfig|UnlockAllCaptionOverlays|UnlockQrCode|UnlockMomentSavingAndSharing|CustomQuickReactions|GuardChatReadReceipts|GhostMomentManualView|UnlockUnsendAndDelete|UnlockUnlimitedCaptions|UnmirrorFrontCameraSelfie|ForceGoldAvatarRing|ForceSelfGoldBadge|BypassCaptureMethodTakePhoto|GuardInitialCameraFacing|FilterSnapshotFallbackCatch|UnlockCatchUpPreview|ZoomTapStops|ExactTimestamps|AntiUnsend|CopyText|StreakNudgeSilencer|InjectVietnameseCaptionPresets|UnlockMonthlyRewind247|DefaultStartTab|SelfieScreenFlash|AlwaysOnTorch|LocalFriendMute|VideoPlaybackControl|KeepDeletedMoments|ShowEmailLogin|AlwaysShowZoomButton|UnlockCameraDebugOverlay|UnlockGroupsAndRollcall|SpoofMusicCaption|SpoofStarSignSeason|ForceSelfCelebrityBadge|UnlockHistoryCacheAndEvents|LinkCaption|LinkPlayer)\([^)]*configKey\s*=\s*"([^"]+)"""",
             RegexOption.DOT_MATCHES_ALL,
         )
         val usedConfigKeys = patchSources.flatMap { (_, text) ->

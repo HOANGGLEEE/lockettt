@@ -191,6 +191,7 @@ internal object PatchFeatureId {
     const val SEND_LISTS = "send_lists"
     const val CHAT_PHOTO_LINK = "chat_photo_link"
     const val LINK_CAPTION = "link_caption"
+    const val LINK_PLAYER = "link_player"
     const val CHAT_EXPORT = "chat_export"
     const val CAP_CAMERA_PHOTO_RESOLUTION = "cap_camera_photo_resolution"
     const val FASTER_PHOTO_FALLBACK = "faster_photo_fallback"

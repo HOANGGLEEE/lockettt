@@ -964,6 +964,19 @@ public enum LocketPatchFeature {
             "Link captions",
             "Paste a link (TikTok, YouTube, ...) into the caption and the photo is sent with that link attached; any other text becomes the link's name. iPhones show a card that plays it, this Locket shows underlined text that opens it (experimental)"
     ),
+    LINK_PLAYER(
+            "link_player",
+            "link_player",
+            "lp_link_player",
+            "LinkCaptionOverlay",
+            false,
+            Section.FEED_PRIVACY,
+            ToggleMode.RESTART,
+            "ic_music_note",
+            false,
+            "TikTok links play on the photo",
+            "A Locket with a TikTok link shows a small card on the photo that plays the video with its sound; tap the card to switch the sound. Loads tiktok.com while such a photo is on screen (experimental)"
+    ),
     CHAT_EXPORT(
             "chat_export",
             "chat_export",
