@@ -570,6 +570,7 @@ public final class LocketBridgeDispatcher {
         if (event == null) {
             return;
         }
+        LocketLinkCaption.onActivityTouch(activity, event);
         int action = event.getActionMasked();
         if (action == MotionEvent.ACTION_DOWN) {
             cancelPendingAvatarLongPress();

@@ -25,6 +25,9 @@ public final class LocketCaptionPresets {
 
     private static volatile String patchCustomPresetsSpec = "";
 
+    /** Dark grey like Locket's own caption chips. */
+    private static final String LINK_CHIP_COLOR = "#3A3A3CCC";
+
     private static final String STOCK_SECTIONS_PREFIX =
             "{\"section\":\"General\",\"items\":["
                     + "{\"overlay_id\":\"caption:standard\",\"source\":\"local\",\"caption\":{\"type\":\"standard\"}},"
@@ -232,9 +235,40 @@ public final class LocketCaptionPresets {
             boolean showTime,
             boolean showDecorative
     ) {
+        return buildOverlayItemsJson(
+                includeExtraIdeas, includeVnPack, customSpec, vietnamese,
+                includePoll, includeStreak, includeStarSign,
+                showMusic, showWeather, showLocation, showReview, showTime, showDecorative,
+                null);
+    }
+
+    /**
+     * As above, plus the chip of {@link LocketLinkCaption} right behind the text caption when [linkLabel] is
+     * given. Locket draws it as a ready-made caption; the id {@code caption:link} is what marks it.
+     */
+    public static String buildOverlayItemsJson(
+            boolean includeExtraIdeas,
+            boolean includeVnPack,
+            String customSpec,
+            boolean vietnamese,
+            boolean includePoll,
+            boolean includeStreak,
+            boolean includeStarSign,
+            boolean showMusic,
+            boolean showWeather,
+            boolean showLocation,
+            boolean showReview,
+            boolean showTime,
+            boolean showDecorative,
+            String linkLabel
+    ) {
         StringBuilder sb = new StringBuilder(4608);
         sb.append("[{\"section\":\"General\",\"items\":[");
         sb.append("{\"overlay_id\":\"caption:standard\",\"source\":\"local\",\"caption\":{\"type\":\"standard\"}}");
+        if (linkLabel != null && !linkLabel.isEmpty()) {
+            sb.append(',');
+            appendCard(sb, "link", "\uD83D\uDD17", linkLabel, LINK_CHIP_COLOR, LINK_CHIP_COLOR, "#FFFFFFE6");
+        }
         if (includePoll) {
             sb.append(",{\"overlay_id\":\"caption:poll\",\"source\":\"local\",\"caption\":{\"type\":\"poll\"}}");
         }

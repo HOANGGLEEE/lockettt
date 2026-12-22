@@ -671,7 +671,7 @@ public final class LocketI18n {
             case CHAT_PHOTO_LINK:
                 return "Ảnh hoặc video gửi cho đúng một người cũng hiện trong đoạn chat với người đó, chú thích của ảnh làm lời nhắn. Tin nhắn đi sau khoảng 8 giây, giữ Locket mở tới khi có thông báo. Đang thử nghiệm";
             case LINK_CAPTION:
-                return "Dán một đường link (TikTok, YouTube...) vào ô chú thích, ảnh gửi đi sẽ mang liên kết đó; chữ viết thêm là tên liên kết. iPhone hiện thẻ có phát nhạc, Locket này hiện chữ gạch chân bấm để mở. Đang thử nghiệm";
+                return "Thêm mục \"Thêm một liên kết\" vào hàng chú thích: bấm vào đó, nhập link (TikTok, YouTube...) rồi gửi, ảnh sẽ mang liên kết ấy. Dán link vào chú thích thường cũng được. iPhone hiện thẻ có phát nhạc. Đang thử nghiệm";
             case LINK_PLAYER:
                 return "Ảnh có gắn link TikTok sẽ hiện một thẻ nhỏ trên ảnh, phát video kèm tiếng; chạm vào thẻ để tắt hoặc bật tiếng. Có tải tiktok.com khi ảnh như vậy đang hiện. Đang thử nghiệm";
             case SEND_LISTS:

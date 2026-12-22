@@ -28,6 +28,30 @@ class LinkCaptionPatchTest {
         assertEquals(HermesMutation.LinkCaption().configKey, strings[3])
     }
 
+    private fun source(path: String): String {
+        val file = generateSequence(File("").absoluteFile) { it.parentFile }.map { File(it, path) }.firstOrNull { it.isFile }
+        return assertNotNull(file, "Missing $path").readText()
+    }
+
+    @Test
+    fun `the request hook calls a method the extension has`() {
+        val patch = source("patches/src/main/kotlin/app/zaxor/patches/locket/camera/LinkCaptionPatch.kt")
+        val extension = source("extensions/locket/src/main/java/app/zaxor/extension/locket/LocketLinkCaption.java")
+        assertTrue("rewriteCallable(Ljava/lang/String;Ljava/lang/Object;)Ljava/lang/Object;" in patch)
+        assertTrue("public static Object rewriteCallable(String nameOrUrl, Object wrapper)" in extension)
+        // The request is the sixth parameter of httpsCallable; the hook has to put its answer back there.
+        assertTrue("move-object/from16 p6, v0" in patch)
+        assertTrue("check-cast v0, Lcom/facebook/react/bridge/ReadableMap;" in patch)
+    }
+
+    @Test
+    fun `taps reach the link caption and the chip is part of the caption list`() {
+        assertTrue("LocketLinkCaption.onActivityTouch(activity, event);" in
+            source("extensions/locket/src/main/java/app/zaxor/extension/locket/LocketBridgeDispatcher.java"))
+        assertTrue("linkActive ? LocketLinkCaption.chipLabel() : null" in
+            source("extensions/locket/src/main/java/app/zaxor/extension/locket/LocketPatchesRuntime.java"))
+    }
+
     @Test
     fun `the feature is off until the user switches it on`() {
         assertTrue(

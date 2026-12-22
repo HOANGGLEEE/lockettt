@@ -962,7 +962,7 @@ public enum LocketPatchFeature {
             "ic_copy_link",
             false,
             "Link captions",
-            "Paste a link (TikTok, YouTube, ...) into the caption and the photo is sent with that link attached; any other text becomes the link's name. iPhones show a card that plays it, this Locket shows underlined text that opens it (experimental)"
+            "Adds \"Add a link\" to the caption row: tap it, enter a link (TikTok, YouTube, ...) and the photo is sent with that link. A link pasted into a normal caption works too. iPhones show a card that plays it (experimental)"
     ),
     LINK_PLAYER(
             "link_player",
