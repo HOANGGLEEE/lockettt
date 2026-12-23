@@ -123,8 +123,7 @@ public final class LocketPatchesRuntime {
             }
             if (feature == LocketPatchFeature.VIETNAMESE_CAPTION_PRESETS
                     || feature == LocketPatchFeature.POLL_STREAK_ZODIAC_CAPTIONS
-                    || feature == LocketPatchFeature.GRANULAR_CAPTION_FILTERS
-                    || feature == LocketPatchFeature.LINK_CAPTION) {
+                    || feature == LocketPatchFeature.GRANULAR_CAPTION_FILTERS) {
                 if (!values.containsKey("Invalid JSON in overlay_items")) {
                     boolean vnActive = !paused
                             && LocketPatchesSettings.isApplied(LocketPatchFeature.VIETNAMESE_CAPTION_PRESETS)
@@ -135,10 +134,7 @@ public final class LocketPatchesRuntime {
                     boolean filterFeatureActive = !paused
                             && LocketPatchesSettings.isApplied(LocketPatchFeature.GRANULAR_CAPTION_FILTERS)
                             && LocketPatchesSettings.isEnabled(LocketPatchFeature.GRANULAR_CAPTION_FILTERS);
-                    boolean linkActive = !paused
-                            && LocketPatchesSettings.isApplied(LocketPatchFeature.LINK_CAPTION)
-                            && LocketPatchesSettings.isEnabled(LocketPatchFeature.LINK_CAPTION);
-                    if (!vnActive && !pollFeatureActive && !filterFeatureActive && !linkActive) {
+                    if (!vnActive && !pollFeatureActive && !filterFeatureActive) {
                         values.put("overlay_items", Boolean.FALSE);
                         continue;
                     }
@@ -168,8 +164,7 @@ public final class LocketPatchesRuntime {
                     String overlayJson = LocketCaptionPresets.buildOverlayItemsJson(
                             includeExtra, vnActive, mergedCustom, LocketI18n.isVietnamese(),
                             incPoll, incStreak, incStar,
-                            showMusic, showWeather, showLocation, showReview, showTime, showDeco,
-                            linkActive ? LocketLinkCaption.chipLabel() : null);
+                            showMusic, showWeather, showLocation, showReview, showTime, showDeco);
                     values.put("overlay_items", Boolean.TRUE);
                     values.put("Invalid JSON in overlay_items", overlayJson);
                     if (detailBuf != null) {

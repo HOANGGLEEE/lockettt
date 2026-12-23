@@ -100,7 +100,6 @@ public final class LocketLifecycle implements Application.ActivityLifecycleCallb
         LocketGridDrawable.refreshAll();
         LocketStreakGuard.checkAndNotifyIfDue(activity);
         LocketWidgetWeather.onOpened(activity);
-        LocketLinkPlayer.onActivityResumed();
         maybeTriggerBackgroundMomentSync();
     }
 
@@ -135,7 +134,6 @@ public final class LocketLifecycle implements Application.ActivityLifecycleCallb
             return;
         }
         LocketCameraGestures.onActivityPaused();
-        LocketLinkPlayer.onActivityPaused();
         LocketBooth.onPaused();
         LocketPanicShield.onActivityPaused();
         LocketHorizonSensor.unregister();
@@ -173,7 +171,6 @@ public final class LocketLifecycle implements Application.ActivityLifecycleCallb
             LocketHalfFrameEngine.setArmed(false);
             LocketBurstPhotoboothEngine.setArmed(false);
             LocketBooth.close();
-            LocketLinkPlayer.onActivityDestroyed(activity);
         }
     }
 }

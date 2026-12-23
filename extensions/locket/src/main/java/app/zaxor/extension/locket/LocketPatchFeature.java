@@ -951,32 +951,6 @@ public enum LocketPatchFeature {
             "Photo replies in chat",
             "A photo or video sent to exactly one friend also appears in your chat with them, with its caption as the message. The message follows about 8 seconds later, keep Locket open until the notice (experimental)"
     ),
-    LINK_CAPTION(
-            "link_caption",
-            "link_caption",
-            "lp_link_caption",
-            "linkCaptionData",
-            false,
-            Section.CAMERA_MEDIA,
-            ToggleMode.RESTART,
-            "ic_copy_link",
-            false,
-            "Link captions",
-            "Adds \"Add a link\" to the caption row: tap it, enter a link (TikTok, YouTube, ...) and the photo is sent with that link. A link pasted into a normal caption works too. iPhones show a card that plays it (experimental)"
-    ),
-    LINK_PLAYER(
-            "link_player",
-            "link_player",
-            "lp_link_player",
-            "LinkCaptionOverlay",
-            false,
-            Section.FEED_PRIVACY,
-            ToggleMode.RESTART,
-            "ic_music_note",
-            false,
-            "TikTok links play on the photo",
-            "A Locket with a TikTok link shows a small card on the photo that plays the video with its sound; tap the card to switch the sound. Loads tiktok.com while such a photo is on screen (experimental)"
-    ),
     CHAT_EXPORT(
             "chat_export",
             "chat_export",
