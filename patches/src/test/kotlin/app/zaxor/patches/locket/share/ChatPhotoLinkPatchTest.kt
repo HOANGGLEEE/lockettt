@@ -39,7 +39,7 @@ class ChatPhotoLinkPatchTest {
         assertTrue(start > runtime.indexOf("if (!active)"), "The values must come behind the check for an active feature.")
         val block = runtime.substring(start, runtime.indexOf("}", start))
         assertTrue("values.put(LocketChatPhotoLink.TEXT_KEY, LocketChatPhotoLink.DEFAULT_TEXT)" in block)
-        assertTrue("values.put(LocketChatPhotoLink.TOKEN_KEY, LocketChatPhotoLink.newTokenStart())" in block)
+        assertTrue("values.put(LocketChatPhotoLink.TOKEN_KEY, LocketChatPhotoLink.tokenStart())" in block)
         assertTrue("values.put(LocketChatPhotoLink.DELAY_KEY, Integer.valueOf(LocketChatPhotoLink.DELAY_MS))" in block)
     }
 
@@ -48,5 +48,20 @@ class ChatPhotoLinkPatchTest {
         val feature = extensionSource("LocketPatchFeature")
         val entry = feature.substring(feature.indexOf("CHAT_PHOTO_LINK("), feature.indexOf("CHAT_EXPORT("))
         assertTrue(Regex("""null,\s+false,\s+Section""").containsMatchIn(entry), "CHAT_PHOTO_LINK must default to off.")
+    }
+
+    @Test
+    fun `the post of the photo gets the token of its message on the native side`() {
+        val source = extensionSource("LocketChatPhotoLink")
+        assertEquals("postMomentV2", constant(source, "POST_FUNCTION"))
+        assertEquals("message_client_token", constant(source, "POST_TOKEN_FIELD"))
+        assertTrue("public static Object rewriteCallable(String nameOrUrl, Object wrapper)" in source)
+        // The JavaScript side takes as many characters of the md5 as the native side.
+        assertTrue("static final int TOKEN_TAIL_LENGTH = 12;" in source)
+        val patch = generateSequence(File("").absoluteFile) { it.parentFile }
+            .map { File(it, "patches/src/main/kotlin/app/zaxor/patches/locket/share/ChatPhotoLinkPatch.kt") }
+            .first { it.isFile }.readText()
+        assertTrue("->rewriteCallable(Ljava/lang/String;Ljava/lang/Object;)Ljava/lang/Object;" in patch)
+        assertTrue("chatPhotoCallableFingerprint, chatPhotoCallableFromUrlFingerprint" in patch)
     }
 }

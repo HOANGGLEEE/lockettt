@@ -949,7 +949,7 @@ public enum LocketPatchFeature {
             "ic_message_bubble",
             false,
             "Photo replies in chat",
-            "A photo or video sent to exactly one friend also appears in your chat with them, with its caption as the message. The message follows about 8 seconds later, keep Locket open until the notice (experimental)"
+            "A photo or video sent to exactly one friend also appears in your chat with them, as a photo message. The message follows a few seconds later, keep Locket open until the notice"
     ),
     CHAT_EXPORT(
             "chat_export",

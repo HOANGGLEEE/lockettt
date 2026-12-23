@@ -65,14 +65,61 @@ public class LocketChatPhotoLinkTest {
 
     @Test
     public void theMessageWaitsBeforeItIsSent() {
-        // Sent at once, the server refused it (1.65.47 on the phone, 2026-12-20).
-        assertTrue(LocketChatPhotoLink.DELAY_MS >= 3000 && LocketChatPhotoLink.DELAY_MS <= 15000);
+        // Long enough for the server to have the photo's picture ready, short enough to feel like one send.
+        assertTrue(LocketChatPhotoLink.DELAY_MS >= 1500 && LocketChatPhotoLink.DELAY_MS <= 5000);
         assertEquals("delayMs", LocketChatPhotoLink.DELAY_KEY);
     }
 
     @Test
     public void itIsOffUntilSwitchedOn() {
         assertFalse(LocketPatchFeature.CHAT_PHOTO_LINK.defaultEnabled);
-        assertEquals("\uD83D\uDCF7", LocketChatPhotoLink.DEFAULT_TEXT);
+        assertEquals("Locket's own mark of a photo message", "Sent a Locket", LocketChatPhotoLink.DEFAULT_TEXT);
+    }
+
+    private static java.util.Map<String, Object> post(Object recipients, Object group, String md5) {
+        java.util.Map<String, Object> data = new java.util.HashMap<>();
+        data.put("thumbnail_url", "https://example.invalid/t.webp");
+        data.put("recipients", recipients);
+        data.put("md5", md5);
+        if (group != null) data.put("group", group);
+        java.util.Map<String, Object> request = new java.util.HashMap<>();
+        request.put("data", data);
+        return request;
+    }
+
+    @Test
+    public void aPostToOneFriendNamesTheMessageThatWillPointAtIt() {
+        String start = LocketChatPhotoLink.tokenStart();
+        assertEquals("one start for the whole run, so that both sides agree", start, LocketChatPhotoLink.tokenStart());
+        java.util.Map<String, Object> request = post(java.util.Arrays.asList("friend"), null, "0123456789abcdef0123456789abcdef");
+        java.util.Map<String, Object> marked = LocketChatPhotoLink.withToken(request, start);
+        java.util.Map<?, ?> data = (java.util.Map<?, ?>) marked.get("data");
+        // The JavaScript side builds the message's token from the same start and the same twelve characters.
+        assertEquals(start + "0123456789ab", data.get(LocketChatPhotoLink.POST_TOKEN_FIELD));
+        assertEquals(4, UUID.fromString((String) data.get("message_client_token")).version());
+        assertEquals("everything else goes out as it came", "https://example.invalid/t.webp", data.get("thumbnail_url"));
+        assertFalse("the request Locket made is not touched",
+                ((java.util.Map<?, ?>) request.get("data")).containsKey("message_client_token"));
+    }
+
+    @Test
+    public void otherPostsGoOutAsTheyAre() {
+        String start = LocketChatPhotoLink.tokenStart();
+        String md5 = "0123456789abcdef0123456789abcdef";
+        assertEquals("to everyone", null, LocketChatPhotoLink.withToken(post(new java.util.ArrayList<String>(), null, md5), start));
+        assertEquals("to several friends", null,
+                LocketChatPhotoLink.withToken(post(java.util.Arrays.asList("a", "b"), null, md5), start));
+        assertEquals("to a group", null,
+                LocketChatPhotoLink.withToken(post(java.util.Arrays.asList("a"), "group-id", md5), start));
+        assertEquals("without an md5 there is no token both sides could agree on", null,
+                LocketChatPhotoLink.withToken(post(java.util.Arrays.asList("a"), null, "short"), start));
+        java.util.Map<String, Object> twice = LocketChatPhotoLink.withToken(post(java.util.Arrays.asList("a"), null, md5), start);
+        assertEquals("marked already", null, LocketChatPhotoLink.withToken(twice, start));
+        assertEquals(null, LocketChatPhotoLink.withToken(new java.util.HashMap<String, Object>(), start));
+        // Anything but a post, and anything while the feature is off, is handed back untouched.
+        Object other = new Object();
+        org.junit.Assert.assertSame(other, LocketChatPhotoLink.rewriteCallable("sendChatMessageV2", other));
+        org.junit.Assert.assertSame(other, LocketChatPhotoLink.rewriteCallable("postMomentV2", other));
+        org.junit.Assert.assertSame(null, LocketChatPhotoLink.rewriteCallable("postMomentV2", null));
     }
 }

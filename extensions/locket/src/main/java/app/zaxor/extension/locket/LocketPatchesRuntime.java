@@ -81,7 +81,7 @@ public final class LocketPatchesRuntime {
             }
             if (feature == LocketPatchFeature.CHAT_PHOTO_LINK) {
                 values.put(LocketChatPhotoLink.TEXT_KEY, LocketChatPhotoLink.DEFAULT_TEXT);
-                values.put(LocketChatPhotoLink.TOKEN_KEY, LocketChatPhotoLink.newTokenStart());
+                values.put(LocketChatPhotoLink.TOKEN_KEY, LocketChatPhotoLink.tokenStart());
                 values.put(LocketChatPhotoLink.DELAY_KEY, Integer.valueOf(LocketChatPhotoLink.DELAY_MS));
             }
             if (feature == LocketPatchFeature.SEND_LISTS) {

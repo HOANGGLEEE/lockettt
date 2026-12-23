@@ -3,6 +3,9 @@
 
 package app.zaxor.patches.locket.share
 
+import app.morphe.patcher.Fingerprint
+import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
+import app.morphe.patcher.patch.PatchException
 import app.morphe.patcher.patch.patch
 import app.zaxor.patches.locket.network.spoofFirebaseCertPatch
 import app.zaxor.patches.locket.settings.locketSettingsMenuPatch
@@ -10,21 +13,58 @@ import app.zaxor.patches.locket.shared.Constants.CATEGORY_FEED_PRIVACY
 import app.zaxor.patches.locket.shared.Constants.COMPATIBILITY_LOCKET
 import app.zaxor.patches.locket.shared.PatchFeatureId
 import app.zaxor.patches.locket.shared.hermes.HermesMutation
+import app.zaxor.patches.locket.shared.localRegisterCount
 import app.zaxor.patches.locket.shared.markFeatureAppliedInMainApplication
 import app.zaxor.patches.locket.shared.queueBundleMutations
 
+private const val CHAT_PHOTO_CLASS = "Lapp/zaxor/extension/locket/LocketChatPhotoLink;"
+private const val FUNCTIONS_MODULE_CLASS = "Lio/invertase/firebase/functions/ReactNativeFirebaseFunctionsModule;"
+
+// (appName, region, host, port, name or url, request, options, promise)
+private val FUNCTIONS_PARAMS = listOf(
+    "Ljava/lang/String;",
+    "Ljava/lang/String;",
+    "Ljava/lang/String;",
+    "Ljava/lang/Integer;",
+    "Ljava/lang/String;",
+    "Lcom/facebook/react/bridge/ReadableMap;",
+    "Lcom/facebook/react/bridge/ReadableMap;",
+    "Lcom/facebook/react/bridge/Promise;",
+)
+
+private val chatPhotoCallableFingerprint = Fingerprint(
+    definingClass = FUNCTIONS_MODULE_CLASS,
+    name = "httpsCallable",
+    parameters = FUNCTIONS_PARAMS,
+    returnType = "V",
+)
+
+private val chatPhotoCallableFromUrlFingerprint = Fingerprint(
+    definingClass = FUNCTIONS_MODULE_CLASS,
+    name = "httpsCallableFromUrl",
+    parameters = FUNCTIONS_PARAMS,
+    returnType = "V",
+)
+
 /**
- * Attachment: HBC (`_createAndPostMoment`, behind the server's answer to a new photo or video).
- * Mechanism: Locket's chat carries text plus the id of a Locket, never a picture. When a post went to exactly one
- * friend, a message that points at the new Locket is sent to that friend, with the caption as its text;
- * `LocketChatPhotoLink` publishes the default text and shows what the server answered.
- * Constraint: off until switched on in the settings (`Restart`). Whether the server takes a message that points
- * at the sender's own Locket is only known once it has been tried.
+ * Attachment:
+ * 1. DEX (`ReactNativeFirebaseFunctionsModule.httpsCallable` and `httpsCallableFromUrl`): the request of
+ *    `postMomentV2` passes `LocketChatPhotoLink.rewriteCallable`, which gives a post to exactly one friend the
+ *    token of the chat message that will point at it (`message_client_token`).
+ * 2. HBC (`_createAndPostMoment`, behind the server's answer to a new photo or video): that message is sent, with
+ *    the same token.
+ * Mechanism: Locket's chat carries text plus the id of a Locket, never a picture. The server takes a message that
+ * points at the sender's own new Locket only when the post of that Locket named the message's token; that is how
+ * the app Forket puts a photo into a conversation, and how the 2.6.2 line of this project does it (works on the
+ * user's phone since 2026-12-23). Versions 1.65.47 and 1.65.48 sent the message without the token in the post, and
+ * the server refused it. `LocketChatPhotoLink` publishes the text, the token start and the wait, and shows what
+ * the server answered.
+ * Constraint: off until switched on in the settings (`Restart`).
  */
 @Suppress("unused")
 val chatPhotoLinkPatch = patch(
     name = "Photo replies in chat",
-    description = "A photo or video sent to exactly one friend also appears in your chat with them, with its caption as the message. Off until switched on in the settings. [Toggle in Settings: Restart]",
+    description = "A photo or video sent to exactly one friend also appears in your chat with them, as a photo message. Off until switched on in the settings. [Toggle in Settings: Restart]",
     default = true,
 ) {
     compatibleWith(COMPATIBILITY_LOCKET)
@@ -34,6 +74,22 @@ val chatPhotoLinkPatch = patch(
 
     execute {
         markFeatureAppliedInMainApplication(PatchFeatureId.CHAT_PHOTO_LINK)
+        // request = LocketChatPhotoLink.rewriteCallable(nameOrUrl, request)
+        val rewriteSmali = """
+            move-object/from16 v0, p5
+            move-object/from16 v1, p6
+            invoke-static {v0, v1}, $CHAT_PHOTO_CLASS->rewriteCallable(Ljava/lang/String;Ljava/lang/Object;)Ljava/lang/Object;
+            move-result-object v0
+            check-cast v0, Lcom/facebook/react/bridge/ReadableMap;
+            move-object/from16 p6, v0
+        """.trimIndent()
+        for (fingerprint in listOf(chatPhotoCallableFingerprint, chatPhotoCallableFromUrlFingerprint)) {
+            val method = fingerprint.method
+            if (method.localRegisterCount() < 2) {
+                throw PatchException("$FUNCTIONS_MODULE_CLASS.${method.name} requires >= 2 local registers.")
+            }
+            method.addInstructions(0, rewriteSmali)
+        }
 
         queueBundleMutations(
             "Photo replies in chat",

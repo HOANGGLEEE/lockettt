@@ -16,6 +16,10 @@ import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
+import java.lang.reflect.Method;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -26,9 +30,16 @@ import java.util.UUID;
  * <p>This class publishes what the JavaScript side needs and tells the user what the server said.
  *
  * <p>Version 1.65.47 sent the message the moment the photo was posted, and the server refused it on the user's
- * phone (2026-12-20; the reason could not be read, the phone was not connected). Two things changed because of
- * that: the message now waits {@link #DELAY_MS} so that the new Locket has reached the friend, and a refusal is
- * shown with the server's own words, so that the user can pass them on without a cable.
+ * phone (2026-12-20). Version 1.65.48 waited eight seconds and showed a refusal in the server's own words.
+ *
+ * <p>What the server wants was found on 2026-12-23, on the Locket 2.6.2 line of this project, where it works on the
+ * user's phone: the post of the photo itself has to carry the token of the message that will point at it
+ * ({@code message_client_token}, next to {@code recipients} and {@code md5}), the way the app Forket does it, and
+ * the message then uses the same token. The JavaScript side cannot add a field to the post (no new names can be put
+ * into the bundle), so {@link #rewriteCallable} adds it on the native side, where the request passes React Native
+ * Firebase on its way out. The token is the published start plus twelve characters of the photo's md5, which both
+ * sides can work out. The text of a message without a caption is the one Locket itself uses for a photo message,
+ * "Sent a Locket": with it Locket shows the photo alone, and no empty bubble.
  */
 public final class LocketChatPhotoLink {
 
@@ -39,18 +50,27 @@ public final class LocketChatPhotoLink {
     /** Config value with the wait before the message is sent, in milliseconds. */
     static final String DELAY_KEY = "delayMs";
     /**
-     * How long the message waits after the photo was posted. The server refused a message sent at once; whether
-     * waiting is what it needs is not known yet, so the wait is long enough to rule out "too early".
+     * How long the message waits after the photo was posted, so that the server has the photo's picture ready for
+     * the conversation. The same wait as on the 2.6.2 line.
      */
-    static final int DELAY_MS = 8000;
+    static final int DELAY_MS = 2500;
+    /** The cloud function that posts a photo or video. */
+    static final String POST_FUNCTION = "postMomentV2";
+    /** The field of the post that names the message which will point at it. */
+    static final String POST_TOKEN_FIELD = "message_client_token";
+    /** The JavaScript side takes this many characters of the photo's md5 for the end of the token. */
+    static final int TOKEN_TAIL_LENGTH = 12;
     /** Bridge tag of the server's answer. */
     static final String TAG = "replyMoment";
-    /** Camera emoji: what a message says when the photo has no caption. */
-    static final String DEFAULT_TEXT = "\uD83D\uDCF7";
+    /** What a message says when the photo has no caption: Locket's own mark of a photo message. */
+    static final String DEFAULT_TEXT = "Sent a Locket";
     /** A token is this start plus twelve characters of the photo, which together look like Locket's own tokens. */
     static final int TOKEN_START_LENGTH = 24;
 
     private static final int LOG_LIMIT = 300;
+    private static volatile String tokenStart;
+    private static volatile Method toHashMap;
+    private static volatile Method makeNativeMap;
 
     private LocketChatPhotoLink() {
     }
@@ -58,6 +78,93 @@ public final class LocketChatPhotoLink {
     /** The first 24 characters of a random UUID, hyphens included; new for every start of the app. */
     static String newTokenStart() {
         return UUID.randomUUID().toString().substring(0, TOKEN_START_LENGTH);
+    }
+
+    /** The start of this run's tokens: published to the JavaScript side and used for the post, so both agree. */
+    static String tokenStart() {
+        String start = tokenStart;
+        if (start == null) {
+            synchronized (LocketChatPhotoLink.class) {
+                start = tokenStart;
+                if (start == null) {
+                    start = newTokenStart();
+                    tokenStart = start;
+                }
+            }
+        }
+        return start;
+    }
+
+    /**
+     * Hooked at the start of {@code ReactNativeFirebaseFunctionsModule.httpsCallable} and
+     * {@code httpsCallableFromUrl}: gets the name of the function and the request ({@code ReadableMap}) and gives
+     * back the request to send. Only the post of a photo or video to exactly one friend is changed, and only while
+     * the feature is on: it gets the token of the message that will point at it.
+     */
+    public static Object rewriteCallable(String nameOrUrl, Object wrapper) {
+        try {
+            if (wrapper == null || nameOrUrl == null
+                    || !(nameOrUrl.equals(POST_FUNCTION) || nameOrUrl.endsWith("/" + POST_FUNCTION))
+                    || !LocketPatchesSettings.isActive(LocketPatchFeature.CHAT_PHOTO_LINK)) {
+                return wrapper;
+            }
+            Method read = toHashMap;
+            if (read == null) {
+                read = wrapper.getClass().getMethod("toHashMap");
+                toHashMap = read;
+            }
+            Object raw = read.invoke(wrapper);
+            Map<String, Object> marked = raw instanceof Map ? withToken((Map<?, ?>) raw, tokenStart()) : null;
+            if (marked == null) {
+                return wrapper;
+            }
+            Method make = makeNativeMap;
+            if (make == null) {
+                make = Class.forName("com.facebook.react.bridge.Arguments").getMethod("makeNativeMap", Map.class);
+                makeNativeMap = make;
+            }
+            Object out = make.invoke(null, marked);
+            if (out == null) {
+                return wrapper;
+            }
+            LocketPatchesLogger.info("ChatPhoto", "Photo for one friend posted with the token of its chat message");
+            return out;
+        } catch (Throwable t) {
+            LocketPatchesLogger.warn("ChatPhoto", "Post left as it was: " + t);
+            return wrapper;
+        }
+    }
+
+    /**
+     * The request of a post ({@code {data: {recipients, md5, ...}}}) with the message token added, or {@code null}
+     * when this post gets none: not to exactly one friend, to a group, without an md5, or marked already.
+     */
+    static Map<String, Object> withToken(Map<?, ?> request, String start) {
+        Object data = request.get("data");
+        if (!(data instanceof Map) || start == null) {
+            return null;
+        }
+        Map<?, ?> post = (Map<?, ?>) data;
+        Object recipients = post.get("recipients");
+        Object group = post.get("group");
+        Object md5 = post.get("md5");
+        boolean oneFriend = recipients instanceof List && ((List<?>) recipients).size() == 1;
+        boolean noGroup = group == null || "".equals(group);
+        if (!oneFriend || !noGroup || !(md5 instanceof String) || ((String) md5).length() < TOKEN_TAIL_LENGTH
+                || post.get(POST_TOKEN_FIELD) != null) {
+            return null;
+        }
+        Map<String, Object> markedPost = new HashMap<>();
+        for (Map.Entry<?, ?> entry : post.entrySet()) {
+            markedPost.put(String.valueOf(entry.getKey()), entry.getValue());
+        }
+        markedPost.put(POST_TOKEN_FIELD, start + ((String) md5).substring(0, TOKEN_TAIL_LENGTH));
+        Map<String, Object> marked = new HashMap<>();
+        for (Map.Entry<?, ?> entry : request.entrySet()) {
+            marked.put(String.valueOf(entry.getKey()), entry.getValue());
+        }
+        marked.put("data", markedPost);
+        return marked;
     }
 
     /** Called with what the server answered, as JSON, or with the text of the error. */

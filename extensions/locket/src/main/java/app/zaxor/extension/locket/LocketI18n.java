@@ -665,7 +665,7 @@ public final class LocketI18n {
             case APP_CHAT_LOCK:
                 return "Khóa Locket và/hoặc mục Chat bằng vân tay, khuôn mặt hoặc mã PIN kèm màn chắn che ảnh xem trước đa nhiệm";
             case CHAT_PHOTO_LINK:
-                return "Ảnh hoặc video gửi cho đúng một người cũng hiện trong đoạn chat với người đó, chú thích của ảnh làm lời nhắn. Tin nhắn đi sau khoảng 8 giây, giữ Locket mở tới khi có thông báo. Đang thử nghiệm";
+                return "Ảnh hoặc video gửi cho đúng một người cũng hiện trong đoạn chat với người đó, như một tin nhắn ảnh. Tin nhắn đi sau vài giây, giữ Locket mở tới khi có thông báo";
             case SEND_LISTS:
                 return "Thêm ô Danh sách vào chỗ chọn bạn bè khi gửi: lưu sẵn từng nhóm bạn rồi chọn cả nhóm bằng một chạm";
             case LOCAL_FRIEND_MUTE:
