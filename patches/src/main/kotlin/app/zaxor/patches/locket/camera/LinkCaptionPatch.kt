@@ -55,6 +55,8 @@ private val linkCallableFromUrlFingerprint = Fingerprint(
  *    its promise passes `watchPromise`, which shows a refusal in the server's words.
  * 3. HBC (`_createAndPostMoment`, in front of the request for a new photo or video): a text caption that holds
  *    an address is sent as a link caption too.
+ * 4. HBC (`SentOverlayItem`): every link caption that is drawn is handed to `LocketLinkCaption.onSeen`, to see
+ *    what one made by an iPhone looks like.
  * Mechanism: Locket knows a caption of the kind `link` (`{type: "link", text, payload: {url}}`) and shows it,
  * but the Android app cannot make one. The iPhone app shows such a link as a card that plays the linked video.
  * Constraint: off until switched on in the settings (`Restart`).
@@ -99,6 +101,7 @@ val linkCaptionPatch = patch(
         queueBundleMutations(
             "Link captions",
             HermesMutation.LinkCaption(configKey = "linkCaptionData"),
+            HermesMutation.LinkCaptionSeen(configKey = "linkCaptionData"),
         )
     }
 }

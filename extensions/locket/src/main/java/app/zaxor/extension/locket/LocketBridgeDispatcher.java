@@ -52,6 +52,8 @@ public final class LocketBridgeDispatcher {
     public static final String TAG_CHAT_PHOTO = "locket:" + LocketChatPhotoLink.TAG + ":";
     /** A link caption says whether its photo is the current one, see {@link LocketLinkPlayer}. */
     public static final String TAG_LINK_PLAYER = "locket:" + LocketLinkPlayer.TAG + ":";
+    /** A link caption that Locket is drawing, as JSON, see {@link LocketLinkCaption#onSeen}. */
+    public static final String TAG_LINK_SEEN = "locket:" + LocketLinkCaption.SEEN_TAG + ":";
     public static final String TAG_MOMENTS = "locket:moments:";
     public static final String TAG_CHAT = "locket:chat:";
     public static final String TAG_GROUP_UNREAD = "locket:unread:";
@@ -245,6 +247,10 @@ public final class LocketBridgeDispatcher {
         }
         if (raw.startsWith(TAG_LINK_PLAYER)) {
             LocketLinkPlayer.onReport(raw.substring(TAG_LINK_PLAYER.length()));
+            return true;
+        }
+        if (raw.startsWith(TAG_LINK_SEEN)) {
+            LocketLinkCaption.onSeen(raw.substring(TAG_LINK_SEEN.length()));
             return true;
         }
         if (raw.startsWith(TAG_MOMENTS)) {

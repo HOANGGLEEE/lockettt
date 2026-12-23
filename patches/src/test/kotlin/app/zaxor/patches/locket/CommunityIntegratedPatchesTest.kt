@@ -231,6 +231,7 @@ class CommunityIntegratedPatchesTest {
             TaggedMutation("Custom recipient lists", HermesMutation.SendLists()),
             TaggedMutation("Photo replies in chat", HermesMutation.ChatPhotoLink()),
             TaggedMutation("Link captions", HermesMutation.LinkCaption()),
+            TaggedMutation("Link captions", HermesMutation.LinkCaptionSeen()),
             TaggedMutation("TikTok links play on the photo", HermesMutation.LinkPlayer()),
             TaggedMutation("Bulk save moments", HermesMutation.BulkSaveMoments),
             TaggedMutation("Chat conversation export", HermesMutation.ChatExport),

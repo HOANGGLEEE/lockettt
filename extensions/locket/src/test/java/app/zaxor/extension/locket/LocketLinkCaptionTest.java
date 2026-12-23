@@ -270,6 +270,19 @@ public class LocketLinkCaptionTest {
     }
 
     @Test
+    public void aLinkCaptionFromElsewhereIsKnownByIdAndAddress() {
+        assertEquals("caption:link|https://a.b/c", LocketLinkCaption.seenKey(
+                "{\"overlayId\":\"caption:link\",\"data\":{\"type\":\"link\",\"text\":\"x\",\"payload\":{\"url\":\"https://a.b/c\"}}}"));
+        assertEquals("some:id|https://a.b/c", LocketLinkCaption.seenKey(
+                "{\"overlay_id\":\"some:id\",\"data\":{\"type\":\"link\",\"payload\":{\"url\":\"https://a.b/c\"}}}"));
+        assertEquals("|", LocketLinkCaption.seenKey("{\"data\":{\"type\":\"link\"}}"));
+        assertNull(LocketLinkCaption.seenKey("{\"data\":{\"type\":\"standard\",\"text\":\"hi\"}}"));
+        assertNull(LocketLinkCaption.seenKey("{}"));
+        assertNull(LocketLinkCaption.seenKey("not json"));
+        assertEquals("locket:LinkCaption:", LocketBridgeDispatcher.TAG_LINK_SEEN);
+    }
+
+    @Test
     public void theChipIsKnownByItsText() {
         String label = "Thêm một liên kết";
         assertTrue(LocketLinkCaption.isChipText(label, label));

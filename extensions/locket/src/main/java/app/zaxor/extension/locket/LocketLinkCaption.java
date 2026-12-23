@@ -8,6 +8,7 @@ import android.app.AlertDialog;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
+import android.content.SharedPreferences;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
@@ -20,6 +21,8 @@ import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
+
+import org.json.JSONObject;
 
 import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.InvocationTargetException;
@@ -62,6 +65,8 @@ public final class LocketLinkCaption {
     /** Id of the chip in the caption row and of a link caption on the server. */
     static final String OVERLAY_ID = "caption:link";
     static final String FUNCTION = "postMomentV2";
+    /** Bridge tag under which Locket's JavaScript hands over the link captions it draws. */
+    static final String SEEN_TAG = "LinkCaption";
 
     private static final String LOG = "LinkCaption";
     private static final int MAX_URL_LENGTH = 2000;
@@ -69,6 +74,10 @@ public final class LocketLinkCaption {
     private static final long LINK_KEPT_MS = 15L * 60L * 1000L;
     private static final int SENT_KEPT = 8;
     private static final int MAX_REASON_LENGTH = 400;
+    private static final int MAX_SEEN_LENGTH = 1500;
+    private static final int SEEN_DIALOGS = 2;
+    private static final String PREFS = "locket_patches_link_caption";
+    private static final String PREF_WORKS = "a_link_was_sent";
     private static final int TAP_SLOP_DP = 12;
     private static final long TAP_MAX_MS = 500L;
     private static final int CHIP_ICON_CHARS = 6;
@@ -92,6 +101,9 @@ public final class LocketLinkCaption {
     /** The request this thread just prepared, for {@link #watchPromise}, which is called right after. */
     private static final ThreadLocal<Object[]> PREPARED = new ThreadLocal<>();
 
+    /** Link captions already shown to the user in this run, so that each is shown once. */
+    private static final Set<String> SEEN = new LinkedHashSet<>();
+
     private static volatile Link pending;
     private static volatile Method toHashMap;
     private static volatile Method makeNativeMap;
@@ -99,6 +111,7 @@ public final class LocketLinkCaption {
     private static float downY;
     private static long downAt;
     private static boolean dialogOpen;
+    private static int seenDialogs;
 
     private LocketLinkCaption() {
     }
@@ -522,6 +535,7 @@ public final class LocketLinkCaption {
         if (reason == null) {
             LocketPatchesLogger.info(LOG, "The server took the photo with its link");
             toast(LocketI18n.tr("Đã gửi ảnh kèm liên kết", "Photo sent with its link"));
+            setWorks();
             return;
         }
         LocketPatchesLogger.warn(LOG, "Post with a link failed (" + (refused[0] ? "refused" : "no answer") + "): " + reason);
@@ -566,6 +580,94 @@ public final class LocketLinkCaption {
                 toast(text);
             }
         });
+    }
+
+    // ---------------------------------------------------------------------------------------------------------
+    // Link captions made elsewhere
+    // ---------------------------------------------------------------------------------------------------------
+
+    /**
+     * What tells two link captions apart: id and address. {@code null} when [json] is no caption of the kind
+     * link. The keys come in the app's spelling ({@code overlayId}) or the server's ({@code overlay_id}).
+     */
+    static String seenKey(String json) {
+        try {
+            JSONObject item = new JSONObject(json);
+            JSONObject data = item.optJSONObject("data");
+            if (data == null || !"link".equals(data.optString("type"))) {
+                return null;
+            }
+            JSONObject payload = data.optJSONObject("payload");
+            String id = item.optString("overlayId", item.optString("overlay_id", ""));
+            return id + "|" + (payload == null ? "" : payload.optString("url", ""));
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    /**
+     * Called with every link caption Locket draws. The server refused the ones made here, so until one of ours
+     * gets through, a caption that came from somewhere else (an iPhone) is shown once with all its data: that
+     * is the form the server accepts.
+     */
+    static void onSeen(String json) {
+        final String key = seenKey(json);
+        if (key == null) {
+            return;
+        }
+        synchronized (SEEN) {
+            if (!SEEN.add(key)) {
+                return;
+            }
+        }
+        final String shown = json.length() <= MAX_SEEN_LENGTH ? json : json.substring(0, MAX_SEEN_LENGTH) + "...";
+        LocketPatchesLogger.info(LOG, "A link caption on screen: " + shown);
+        MAIN.post(() -> {
+            try {
+                if (seenDialogs >= SEEN_DIALOGS || !isActive() || works()) {
+                    return;
+                }
+                Activity activity = LocketPatchesEntry.getCurrentActivity();
+                if (activity == null) {
+                    return;
+                }
+                seenDialogs++;
+                new AlertDialog.Builder(activity, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                        .setTitle(LocketI18n.tr("Dữ liệu của chú thích liên kết", "Data of this link caption"))
+                        .setMessage(LocketI18n.tr(
+                                "Ảnh này có chú thích liên kết. Bấm Sao chép rồi gửi dòng dưới đây cho người làm mod.",
+                                "This photo has a link caption. Tap Copy and send the text below to the mod's author.")
+                                + "\n\n" + shown)
+                        .setNegativeButton(LocketI18n.tr("Đóng", "Close"), null)
+                        .setPositiveButton(LocketI18n.tr("Sao chép", "Copy"), (dialog, which) -> {
+                            try {
+                                ClipboardManager clipboard =
+                                        (ClipboardManager) activity.getSystemService(Context.CLIPBOARD_SERVICE);
+                                if (clipboard != null) {
+                                    clipboard.setPrimaryClip(ClipData.newPlainText("Locket", json));
+                                }
+                            } catch (RuntimeException e) {
+                                LocketPatchesLogger.debug(LOG, "Caption not copied: " + e);
+                            }
+                        })
+                        .show();
+            } catch (RuntimeException e) {
+                LocketPatchesLogger.debug(LOG, "Caption not shown: " + e);
+            }
+        });
+    }
+
+    private static boolean works() {
+        Context context = LocketPatchesSettings.getAppContext();
+        return context != null && context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(PREF_WORKS, false);
+    }
+
+    private static void setWorks() {
+        Context context = LocketPatchesSettings.getAppContext();
+        if (context != null) {
+            SharedPreferences prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+            prefs.edit().putBoolean(PREF_WORKS, true).apply();
+        }
     }
 
     // ---------------------------------------------------------------------------------------------------------

@@ -464,6 +464,18 @@ sealed interface HermesMutation {
             get() = "LinkPlayer($configKey,$tag)"
     }
 
+    /**
+     * [configKey] is the config value that switches it on, [tag] the bridge tag of what it reports, see
+     * [LinkCaptionSeenRewriter].
+     */
+    data class LinkCaptionSeen(
+        val configKey: String = "linkCaptionData",
+        val tag: String = "LinkCaption",
+    ) : HermesMutation {
+        override val label: String
+            get() = "LinkCaptionSeen($configKey,$tag)"
+    }
+
     data object BulkSaveMoments : HermesMutation {
         override val label: String
             get() = "BulkSaveMoments"
@@ -814,6 +826,7 @@ object HermesPatcher {
                     is HermesMutation.LinkPlayer -> {
                         add(stringIds.getValue("LinkCaptionOverlay"))
                     }
+                    is HermesMutation.LinkCaptionSeen -> add(stringIds.getValue(""))
                     is HermesMutation.BulkSaveMoments -> {
                         add(stringIds.getValue("HistoryProvider"))
                     }
@@ -1010,6 +1023,8 @@ object HermesPatcher {
                         appliedSites.addAll(LinkCaptionRewriter.apply(doc, stringIds, m).sites)
                     is HermesMutation.LinkPlayer ->
                         appliedSites.addAll(LinkPlayerRewriter.apply(doc, stringIds, m).sites)
+                    is HermesMutation.LinkCaptionSeen ->
+                        appliedSites.addAll(LinkCaptionSeenRewriter.apply(doc, stringIds, m).sites)
                     is HermesMutation.BulkSaveMoments ->
                         appliedSites.addAll(Wave5Stage2Rewriter.applyBulkSaveMoments(doc, stringIds, m).sites)
                     is HermesMutation.ChatExport ->
@@ -1549,6 +1564,13 @@ object HermesPatcher {
                     add(m.configKey); add(m.tag)
                     add("LinkCaptionOverlay"); add("linkCaptionData"); add("onTappedOverlay"); add("playing"); add("url")
                     add("0"); add("1")
+                    add("RNFBConfigModule"); add("__turboModuleProxy"); add("nativeModuleProxy"); add("getConstants")
+                    add("NativeModules"); add("VolumeKeyModule"); add("addListener"); add("locket"); add(":")
+                }
+                is HermesMutation.LinkCaptionSeen -> {
+                    add(m.configKey); add(m.tag); add("")
+                    add("Exhaustive check failed for SentOverlayItem item.data.type "); add("item"); add("data")
+                    add("type"); add("link"); add("JSON"); add("stringify")
                     add("RNFBConfigModule"); add("__turboModuleProxy"); add("nativeModuleProxy"); add("getConstants")
                     add("NativeModules"); add("VolumeKeyModule"); add("addListener"); add("locket"); add(":")
                 }
