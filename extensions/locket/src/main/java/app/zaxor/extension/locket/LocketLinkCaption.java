@@ -21,13 +21,18 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import java.lang.reflect.InvocationHandler;
+import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
+import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
@@ -46,6 +51,11 @@ import java.util.concurrent.ConcurrentHashMap;
  *
  * <p>Nothing here needs new code in Locket's JavaScript: the chip is configuration, the tap is seen by the
  * activity and the request is changed where it reaches the native Firebase module.
+ *
+ * <p>The first photo the user sent this way came back as "Failed to send" (2026-12-23) and nobody could see why.
+ * So the answer to a post that carries a link is watched ({@link #watchPromise}): a refusal is shown in the
+ * server's own words, and the photo is remembered, so that sending it again leaves the link out and the photo
+ * is not stuck.
  */
 public final class LocketLinkCaption {
 
@@ -58,6 +68,7 @@ public final class LocketLinkCaption {
     private static final int MAX_NAME_LENGTH = 80;
     private static final long LINK_KEPT_MS = 15L * 60L * 1000L;
     private static final int SENT_KEPT = 8;
+    private static final int MAX_REASON_LENGTH = 400;
     private static final int TAP_SLOP_DP = 12;
     private static final long TAP_MAX_MS = 500L;
     private static final int CHIP_ICON_CHARS = 6;
@@ -75,6 +86,11 @@ public final class LocketLinkCaption {
             return size() > SENT_KEPT;
         }
     };
+
+    /** Photos (md5) whose post with a link the server refused; sent again, they go without the link. */
+    private static final Set<String> REFUSED = new LinkedHashSet<>();
+    /** The request this thread just prepared, for {@link #watchPromise}, which is called right after. */
+    private static final ThreadLocal<Object[]> PREPARED = new ThreadLocal<>();
 
     private static volatile Link pending;
     private static volatile Method toHashMap;
@@ -206,6 +222,116 @@ public final class LocketLinkCaption {
         return (Map<?, ?>) first;
     }
 
+    /** True when the first caption already is a link caption with an address (made from a pasted link). */
+    static boolean hasFinishedLink(Map<?, ?> wrapper) {
+        Map<?, ?> chip = chipOf(wrapper);
+        Object data = chip == null ? null : chip.get("data");
+        if (!(data instanceof Map) || !"link".equals(((Map<?, ?>) data).get("type"))) {
+            return false;
+        }
+        Object payload = ((Map<?, ?>) data).get("payload");
+        Object url = payload instanceof Map ? ((Map<?, ?>) payload).get("url") : null;
+        return url instanceof String && !((String) url).isEmpty();
+    }
+
+    /**
+     * What the answer {@code {data: {status, errors, ...}}} of a post says is wrong, or {@code null} when the
+     * post was taken: a status from 400 on or a filled list of errors is a refusal.
+     */
+    static String refusalIn(Map<?, ?> answer) {
+        Object data = answer == null ? null : answer.get("data");
+        if (!(data instanceof Map)) {
+            return null;
+        }
+        Object status = ((Map<?, ?>) data).get("status");
+        Object errors = ((Map<?, ?>) data).get("errors");
+        int code = status instanceof Number ? ((Number) status).intValue() : 200;
+        boolean hasErrors = errors instanceof List && !((List<?>) errors).isEmpty();
+        if (code < 400 && !hasErrors) {
+            return null;
+        }
+        return clip("status " + code + (hasErrors ? " " + errors : ""));
+    }
+
+    /**
+     * How a call on the promise of a post ended. {@code null}: taken by the server. Otherwise the reason, and
+     * in [refused] whether the server said no (as opposed to "no network", after which the same post may be
+     * tried again unchanged).
+     */
+    static String outcomeOf(Object[] args, boolean[] refused) {
+        refused[0] = false;
+        if (args == null || args.length == 0) {
+            return null;
+        }
+        boolean rejected = args.length > 1 || args[0] instanceof Throwable || args[0] instanceof String;
+        if (!rejected) {
+            Map<?, ?> answer = asMap(args[0]);
+            String reason = refusalIn(answer);
+            refused[0] = reason != null;
+            return reason;
+        }
+        StringBuilder text = new StringBuilder();
+        for (Object arg : args) {
+            String part = null;
+            if (arg instanceof String) {
+                part = (String) arg;
+            } else if (arg instanceof Throwable) {
+                part = String.valueOf(((Throwable) arg).getMessage());
+            } else if (arg != null) {
+                Map<?, ?> info = asMap(arg);
+                part = info == null ? null : String.valueOf(info);
+            }
+            if (part != null && !part.isEmpty() && text.indexOf(part) < 0) {
+                text.append(text.length() > 0 ? " | " : "").append(part);
+            }
+        }
+        String reason = clip(text.length() == 0 ? "rejected without a reason" : text.toString());
+        String lower = reason.toLowerCase(Locale.ROOT);
+        boolean network = lower.contains("unavailable") || lower.contains("deadline") || lower.contains("network")
+                || lower.contains("timeout") || lower.contains("timed out") || lower.contains("cancel")
+                || lower.contains("unable to resolve host") || lower.contains("connect");
+        refused[0] = !network;
+        return reason;
+    }
+
+    private static Map<?, ?> asMap(Object value) {
+        if (value instanceof Map) {
+            return (Map<?, ?>) value;
+        }
+        if (value == null) {
+            return null;
+        }
+        try {
+            Object map = value.getClass().getMethod("toHashMap").invoke(value);
+            return map instanceof Map ? (Map<?, ?>) map : null;
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private static String clip(String text) {
+        return text.length() <= MAX_REASON_LENGTH ? text : text.substring(0, MAX_REASON_LENGTH) + "...";
+    }
+
+    static boolean wasRefused(String md5) {
+        synchronized (SENT) {
+            return md5 != null && REFUSED.contains(md5);
+        }
+    }
+
+    static void markRefused(String md5) {
+        if (md5 == null) {
+            return;
+        }
+        synchronized (SENT) {
+            SENT.remove(md5);
+            REFUSED.add(md5);
+            while (REFUSED.size() > SENT_KEPT) {
+                REFUSED.remove(REFUSED.iterator().next());
+            }
+        }
+    }
+
     /**
      * The post request with its chip turned into a link caption, or with the chip taken out when [link] is
      * {@code null}. Nothing of the request that came in is changed; {@code null} when it has no chip.
@@ -271,6 +397,7 @@ public final class LocketLinkCaption {
      * returns the request to send. Everything but a post with the chip in it goes through untouched.
      */
     public static Object rewriteCallable(String nameOrUrl, Object wrapper) {
+        PREPARED.remove();
         try {
             if (wrapper == null || nameOrUrl == null
                     || !(nameOrUrl.equals(FUNCTION) || nameOrUrl.endsWith("/" + FUNCTION)) || !isActive()) {
@@ -286,22 +413,31 @@ public final class LocketLinkCaption {
                 return wrapper;
             }
             Object data = ((Map<?, ?>) raw).get("data");
-            Object md5 = data instanceof Map ? ((Map<?, ?>) data).get("md5") : null;
+            Object md5Value = data instanceof Map ? ((Map<?, ?>) data).get("md5") : null;
+            String md5 = md5Value instanceof String ? (String) md5Value : null;
+
+            if (wasRefused(md5)) {
+                // The server said no to this photo with its link: the second try goes without it.
+                Object out = toNative(rewrite((Map<?, ?>) raw, null));
+                LocketPatchesLogger.info(LOG, "Photo posted again without the link the server refused");
+                toast(LocketI18n.tr("Gửi lại ảnh không kèm liên kết", "Sending the photo again without the link"));
+                return out == null ? wrapper : out;
+            }
+            if (hasFinishedLink((Map<?, ?>) raw)) {
+                // Made by Locket's JavaScript from a link pasted into a text caption: only watch the answer.
+                PREPARED.set(new Object[] {wrapper, md5});
+                return wrapper;
+            }
             Link entered = pending;
             pending = null;
-            Link link = linkFor(md5 instanceof String ? (String) md5 : null, entered, SystemClock.elapsedRealtime());
-            Map<String, Object> changed = rewrite((Map<?, ?>) raw, link);
-            Method make = makeNativeMap;
-            if (make == null) {
-                make = Class.forName("com.facebook.react.bridge.Arguments").getMethod("makeNativeMap", Map.class);
-                makeNativeMap = make;
-            }
-            Object out = make.invoke(null, changed);
+            Link link = linkFor(md5, entered, SystemClock.elapsedRealtime());
+            Object out = toNative(rewrite((Map<?, ?>) raw, link));
             if (out == null) {
                 return wrapper;
             }
             if (link != null) {
                 LocketPatchesLogger.info(LOG, "Photo posted with a link to " + hostOf(link.url));
+                PREPARED.set(new Object[] {out, md5});
             } else {
                 LocketPatchesLogger.info(LOG, "Photo posted without a caption: no link had been entered");
                 toast(LocketI18n.tr("Chưa nhập liên kết nên ảnh gửi không kèm chú thích",
@@ -312,6 +448,124 @@ public final class LocketLinkCaption {
             LocketPatchesLogger.warn(LOG, "Request left as it was: " + t);
             return wrapper;
         }
+    }
+
+    private static Object toNative(Map<String, Object> request) throws Exception {
+        Method make = makeNativeMap;
+        if (make == null) {
+            make = Class.forName("com.facebook.react.bridge.Arguments").getMethod("makeNativeMap", Map.class);
+            makeNativeMap = make;
+        }
+        return make.invoke(null, request);
+    }
+
+    /**
+     * Hooked right behind {@link #rewriteCallable}: gets the request that goes out and the promise of the call,
+     * and returns the promise to use. For a post with a link that is a stand-in which tells
+     * {@link #onPostEnded} how the call ended and then hands everything on to the real promise.
+     */
+    public static Object watchPromise(Object request, Object promise) {
+        Object[] prepared = PREPARED.get();
+        PREPARED.remove();
+        try {
+            if (prepared == null || prepared[0] != request || promise == null) {
+                return promise;
+            }
+            final String md5 = (String) prepared[1];
+            Object stand = standIn(promise, args -> onPostEnded(md5, args));
+            return stand == null ? promise : stand;
+        } catch (Throwable t) {
+            LocketPatchesLogger.warn(LOG, "Answer not watched: " + t);
+            return promise;
+        }
+    }
+
+    /** Sees the arguments of every call on a promise before the promise itself gets them. */
+    interface Watcher {
+        void onCall(Object[] args);
+    }
+
+    /**
+     * An object with the interfaces of [promise] that passes every call on, after showing it to [watcher];
+     * {@code null} when [promise] has no interface to stand in for.
+     */
+    static Object standIn(Object promise, Watcher watcher) {
+        Set<Class<?>> interfaces = new LinkedHashSet<>();
+        for (Class<?> type = promise.getClass(); type != null; type = type.getSuperclass()) {
+            for (Class<?> one : type.getInterfaces()) {
+                interfaces.add(one);
+            }
+        }
+        if (interfaces.isEmpty()) {
+            return null;
+        }
+        InvocationHandler handler = (proxy, method, args) -> {
+            if (method.getDeclaringClass() != Object.class) {
+                try {
+                    watcher.onCall(args);
+                } catch (Throwable t) {
+                    LocketPatchesLogger.debug(LOG, "Answer not read: " + t);
+                }
+            }
+            try {
+                return method.invoke(promise, args);
+            } catch (InvocationTargetException e) {
+                throw e.getCause() == null ? e : e.getCause();
+            }
+        };
+        return Proxy.newProxyInstance(promise.getClass().getClassLoader(), interfaces.toArray(new Class<?>[0]), handler);
+    }
+
+    private static void onPostEnded(String md5, Object[] args) {
+        boolean[] refused = new boolean[1];
+        String reason = outcomeOf(args, refused);
+        if (reason == null) {
+            LocketPatchesLogger.info(LOG, "The server took the photo with its link");
+            toast(LocketI18n.tr("Đã gửi ảnh kèm liên kết", "Photo sent with its link"));
+            return;
+        }
+        LocketPatchesLogger.warn(LOG, "Post with a link failed (" + (refused[0] ? "refused" : "no answer") + "): " + reason);
+        if (refused[0]) {
+            markRefused(md5);
+        }
+        showFailure(reason, refused[0]);
+    }
+
+    private static void showFailure(String reason, boolean refused) {
+        MAIN.post(() -> {
+            Activity activity = LocketPatchesEntry.getCurrentActivity();
+            String advice = refused
+                    ? LocketI18n.tr("Máy chủ không nhận ảnh kèm liên kết này. Bấm gửi lại trong Locket, ảnh sẽ đi không kèm liên kết.",
+                            "The server did not take the photo with this link. Send it again in Locket and it goes without the link.")
+                    : LocketI18n.tr("Ảnh kèm liên kết chưa gửi được. Kiểm tra mạng rồi bấm gửi lại trong Locket.",
+                            "The photo with its link was not sent. Check the network and send it again in Locket.");
+            String text = advice + "\n\n" + LocketI18n.tr("Câu trả lời:", "The answer:") + "\n" + reason;
+            if (activity == null) {
+                toast(text);
+                return;
+            }
+            try {
+                new AlertDialog.Builder(activity, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                        .setTitle(LocketI18n.tr("Ảnh kèm liên kết chưa gửi được", "Photo with a link not sent"))
+                        .setMessage(text)
+                        .setNegativeButton(LocketI18n.tr("Đóng", "Close"), null)
+                        .setPositiveButton(LocketI18n.tr("Sao chép", "Copy"), (dialog, which) -> {
+                            try {
+                                ClipboardManager clipboard =
+                                        (ClipboardManager) activity.getSystemService(Context.CLIPBOARD_SERVICE);
+                                if (clipboard != null) {
+                                    clipboard.setPrimaryClip(ClipData.newPlainText("Locket", reason));
+                                }
+                            } catch (RuntimeException e) {
+                                LocketPatchesLogger.debug(LOG, "Reason not copied: " + e);
+                            }
+                        })
+                        .show();
+            } catch (RuntimeException e) {
+                LocketPatchesLogger.debug(LOG, "Dialog not shown: " + e);
+                toast(text);
+            }
+        });
     }
 
     // ---------------------------------------------------------------------------------------------------------

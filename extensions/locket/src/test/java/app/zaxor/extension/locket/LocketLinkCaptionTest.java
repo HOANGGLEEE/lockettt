@@ -161,6 +161,115 @@ public class LocketLinkCaptionTest {
     }
 
     @Test
+    public void aLinkMadeFromAPastedAddressIsLeftAsItIs() {
+        Map<String, Object> made = map("overlay_id", "caption:link", "data",
+                map("type", "link", "text", "xem", "payload", map("url", "https://vt.tiktok.com/ZSabc1234/")));
+        assertTrue(LocketLinkCaption.hasFinishedLink(request(made)));
+        assertFalse("the chip itself has no address yet", LocketLinkCaption.hasFinishedLink(request(chip())));
+        assertFalse(LocketLinkCaption.hasFinishedLink(request(
+                map("overlay_id", "caption:link", "data", map("type", "link", "payload", map("url", ""))))));
+        assertFalse(LocketLinkCaption.hasFinishedLink(request()));
+    }
+
+    @Test
+    public void anAnswerWithAnErrorIsARefusal() {
+        assertNull(LocketLinkCaption.refusalIn(map("data", map("status", 200.0, "data", map("canonical_uid", "m1")))));
+        assertNull(LocketLinkCaption.refusalIn(map("data", map("data", map()))));
+        assertNull(LocketLinkCaption.refusalIn(map("data", map("status", 200.0, "errors", new ArrayList<>()))));
+        String refused = LocketLinkCaption.refusalIn(
+                map("data", map("status", 400.0, "errors", new ArrayList<>(Arrays.asList("invalid overlay")))));
+        assertNotNull(refused);
+        assertTrue(refused, refused.contains("400") && refused.contains("invalid overlay"));
+        assertNotNull(LocketLinkCaption.refusalIn(
+                map("data", map("status", 200.0, "errors", new ArrayList<>(Arrays.asList("x"))))));
+        assertNull(LocketLinkCaption.refusalIn(map()));
+        assertNull(LocketLinkCaption.refusalIn(null));
+    }
+
+    @Test
+    public void theEndOfAPostIsReadFromTheCallOnItsPromise() {
+        boolean[] refused = new boolean[1];
+        // resolve(answer)
+        assertNull(LocketLinkCaption.outcomeOf(new Object[] {map("data", map("status", 200.0))}, refused));
+        assertFalse(refused[0]);
+        assertNull(LocketLinkCaption.outcomeOf(new Object[] {null}, refused));
+        String no = LocketLinkCaption.outcomeOf(new Object[] {map("data", map("status", 403.0))}, refused);
+        assertTrue(no, no.contains("403"));
+        assertTrue(refused[0]);
+        // reject(code, message) and reject(code, message, throwable)
+        String invalid = LocketLinkCaption.outcomeOf(new Object[] {"invalid-argument", "Bad overlay"}, refused);
+        assertTrue(invalid, invalid.contains("invalid-argument") && invalid.contains("Bad overlay"));
+        assertTrue("the server said no", refused[0]);
+        String offline = LocketLinkCaption.outcomeOf(
+                new Object[] {"unavailable", "UNAVAILABLE", new RuntimeException("Unable to resolve host")}, refused);
+        assertTrue(offline, offline.contains("UNAVAILABLE") && offline.contains("Unable to resolve host"));
+        assertFalse("no network is no refusal: the same post may be tried again", refused[0]);
+        assertNotNull(LocketLinkCaption.outcomeOf(new Object[] {new RuntimeException("boom")}, refused));
+        assertTrue(refused[0]);
+        assertNull(LocketLinkCaption.outcomeOf(null, refused));
+        StringBuilder longText = new StringBuilder();
+        for (int i = 0; i < 100; i++) {
+            longText.append("0123456789");
+        }
+        assertTrue(LocketLinkCaption.outcomeOf(new Object[] {"internal", longText.toString()}, refused).length() < 420);
+    }
+
+    /** Shaped like React Native's Promise: one way to succeed, several to fail. */
+    public interface FakePromise {
+        void resolve(Object value);
+
+        void reject(String code, String message);
+    }
+
+    @Test
+    public void theStandInShowsEveryCallAndPassesItOn() {
+        List<String> real = new ArrayList<>();
+        FakePromise promise = new FakePromise() {
+            @Override
+            public void resolve(Object value) {
+                real.add("resolve " + value);
+            }
+
+            @Override
+            public void reject(String code, String message) {
+                real.add("reject " + code + " " + message);
+            }
+        };
+        List<Object[]> seen = new ArrayList<>();
+        Object stand = LocketLinkCaption.standIn(promise, seen::add);
+        assertTrue(stand instanceof FakePromise);
+        ((FakePromise) stand).resolve("ok");
+        ((FakePromise) stand).reject("invalid-argument", "no");
+        assertEquals(Arrays.asList("resolve ok", "reject invalid-argument no"), real);
+        assertEquals(2, seen.size());
+        assertEquals("ok", seen.get(0)[0]);
+        assertEquals("no", seen.get(1)[1]);
+        assertNotNull("calls of Object are not shown to the watcher", stand.toString());
+        assertEquals(2, seen.size());
+
+        // A watcher that fails must not keep the answer from Locket.
+        Object careless = LocketLinkCaption.standIn(promise, args -> {
+            throw new IllegalStateException("watcher broke");
+        });
+        ((FakePromise) careless).resolve("still delivered");
+        assertEquals("resolve still delivered", real.get(2));
+        assertNull("nothing to stand in for", LocketLinkCaption.standIn(new Object(), seen::add));
+    }
+
+    @Test
+    public void aRefusedPhotoGoesWithoutItsLinkNextTime() {
+        LocketLinkCaption.Link link = new LocketLinkCaption.Link("a", "https://a.b/c", 1000L);
+        assertSame(link, LocketLinkCaption.linkFor("md5-refused", link, 2000L));
+        assertFalse(LocketLinkCaption.wasRefused("md5-refused"));
+        LocketLinkCaption.markRefused("md5-refused");
+        assertTrue(LocketLinkCaption.wasRefused("md5-refused"));
+        assertNull("the link is forgotten with it", LocketLinkCaption.linkFor("md5-refused", null, 3000L));
+        assertFalse(LocketLinkCaption.wasRefused("md5-other"));
+        assertFalse(LocketLinkCaption.wasRefused(null));
+        LocketLinkCaption.markRefused(null);
+    }
+
+    @Test
     public void theChipIsKnownByItsText() {
         String label = "Thêm một liên kết";
         assertTrue(LocketLinkCaption.isChipText(label, label));

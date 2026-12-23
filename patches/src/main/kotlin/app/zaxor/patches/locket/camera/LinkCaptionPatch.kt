@@ -51,7 +51,8 @@ private val linkCallableFromUrlFingerprint = Fingerprint(
  * 1. Extension only: `LocketCaptionPresets` adds the chip "Add a link" to the caption row, and
  *    `LocketLinkCaption` opens a dialog when it is tapped.
  * 2. DEX (`ReactNativeFirebaseFunctionsModule.httpsCallable` and `httpsCallableFromUrl`): the request of
- *    `postMomentV2` passes `LocketLinkCaption.rewriteCallable`, which turns the chip into a link caption.
+ *    `postMomentV2` passes `LocketLinkCaption.rewriteCallable`, which turns the chip into a link caption, and
+ *    its promise passes `watchPromise`, which shows a refusal in the server's words.
  * 3. HBC (`_createAndPostMoment`, in front of the request for a new photo or video): a text caption that holds
  *    an address is sent as a link caption too.
  * Mechanism: Locket knows a caption of the kind `link` (`{type: "link", text, payload: {url}}`) and shows it,
@@ -73,6 +74,7 @@ val linkCaptionPatch = patch(
         markFeatureAppliedInMainApplication(PatchFeatureId.LINK_CAPTION)
 
         // request = LocketLinkCaption.rewriteCallable(nameOrUrl, request)
+        // promise = LocketLinkCaption.watchPromise(request, promise)
         val rewriteSmali = """
             move-object/from16 v0, p5
             move-object/from16 v1, p6
@@ -80,6 +82,11 @@ val linkCaptionPatch = patch(
             move-result-object v0
             check-cast v0, Lcom/facebook/react/bridge/ReadableMap;
             move-object/from16 p6, v0
+            move-object/from16 v1, p8
+            invoke-static {v0, v1}, $LINK_CAPTION_CLASS->watchPromise(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;
+            move-result-object v0
+            check-cast v0, Lcom/facebook/react/bridge/Promise;
+            move-object/from16 p8, v0
         """.trimIndent()
         for (fingerprint in listOf(linkCallableFingerprint, linkCallableFromUrlFingerprint)) {
             val method = fingerprint.method

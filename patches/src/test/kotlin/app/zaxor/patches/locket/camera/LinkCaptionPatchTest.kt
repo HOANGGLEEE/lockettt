@@ -42,6 +42,11 @@ class LinkCaptionPatchTest {
         // The request is the sixth parameter of httpsCallable; the hook has to put its answer back there.
         assertTrue("move-object/from16 p6, v0" in patch)
         assertTrue("check-cast v0, Lcom/facebook/react/bridge/ReadableMap;" in patch)
+        // The promise is the eighth parameter; its stand-in reports how the post ended.
+        assertTrue("watchPromise(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;" in patch)
+        assertTrue("public static Object watchPromise(Object request, Object promise)" in extension)
+        assertTrue("check-cast v0, Lcom/facebook/react/bridge/Promise;" in patch)
+        assertTrue("move-object/from16 p8, v0" in patch)
     }
 
     @Test
