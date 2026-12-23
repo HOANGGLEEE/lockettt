@@ -64,4 +64,39 @@ class ChatPhotoLinkPatchTest {
         assertTrue("->rewriteCallable(Ljava/lang/String;Ljava/lang/Object;)Ljava/lang/Object;" in patch)
         assertTrue("chatPhotoCallableFingerprint, chatPhotoCallableFromUrlFingerprint" in patch)
     }
+
+    @Test
+    fun `a direct chat gets its camera button from the command channel`() {
+        val root = generateSequence(File("").absoluteFile) { it.parentFile }
+            .first { File(it, "patches/src/main/kotlin/app/zaxor/patches/locket/share/ChatPhotoLinkPatch.kt").isFile }
+        val hermes = File(root, "patches/src/main/kotlin/app/zaxor/patches/locket/shared/hermes")
+        val patch = File(root, "patches/src/main/kotlin/app/zaxor/patches/locket/share/ChatPhotoLinkPatch.kt").readText()
+        // Entering a chat, the answer to "route" and the setter of the friends row come from these.
+        for (needed in listOf("CommandChannel", "AppChatLock", "FriendDirectorySync", "SendLists()", "ChatPhotoLink()")) {
+            assertTrue("HermesMutation.$needed," in patch, needed)
+        }
+        val mutations = File(hermes, "HbcMutations.kt").readText()
+        // Two patches ask for the friends row's mutation now: it must still be applied once.
+        assertTrue("m is HermesMutation.SendLists ||" in mutations)
+        assertTrue("add(\"route\"); add(\"getCurrentRoute\"); add(\"params\"); add(\"name\"); add(\"uid\")" in mutations)
+        val handler = File(hermes, "Wave5Stage1Rewriter.kt").readText()
+        val branch = handler.substringAfter("// 5d. { type: \"route\" }").substringBefore("// 6. Extensible Stage 3+ fallback")
+        // Only asked for by this feature, so that the branch is not there without it.
+        assertTrue("val currentRouteId = stringIds[\"getCurrentRoute\"]" in handler)
+        assertTrue("if (routeId != null && currentRouteId != null && paramsId != null && nameId != null)" in branch)
+        // The navigation has to be ready, and only strings and the list of ids go into the answer.
+        assertTrue("asm.getProp(3, 2, 4, isReadyId)" in branch)
+        assertEquals(2, Regex("asm\\.jStrictNotEqual\\(5, 6, ").findAll(branch).count())
+        assertTrue("emitVolumeBridgeTaggedPayload(" in branch)
+        // The lists command hands on to it instead of ending the chain.
+        assertTrue("asm.jStrictNotEqual(1, 2, lblCheckRoute)" in handler)
+        val button = extensionSource("LocketChatButton")
+        assertEquals("route", constant(button, "CHANNEL"))
+        assertEquals("__ALL_FRIENDS__", constant(button, "ALL_FRIENDS"))
+        val dispatcher = extensionSource("LocketBridgeDispatcher")
+        assertTrue("LocketChatButton.onChat(true);" in dispatcher)
+        assertTrue("LocketChatButton.onChat(false);" in dispatcher)
+        assertTrue("LocketChatButton.onRoute(raw.substring(TAG_ROUTE.length()));" in dispatcher)
+        assertTrue("LocketChatButton.onPost(LocketChatButton.recipients((Map<?, ?>) raw));" in extensionSource("LocketChatPhotoLink"))
+    }
 }

@@ -59,12 +59,15 @@ private val chatPhotoCallableFromUrlFingerprint = Fingerprint(
  * user's phone since 2026-12-23). Versions 1.65.47 and 1.65.48 sent the message without the token in the post, and
  * the server refused it. `LocketChatPhotoLink` publishes the text, the token start and the wait, and shows what
  * the server answered.
+ * 3. HBC (command channel, see `Wave5Stage1Rewriter`): the command "route" answers with the focused route, the
+ *    friend of an open direct chat and the selection of the friends row. `LocketChatButton` draws a camera button
+ *    on the chat's message bar from it; a press chooses that friend for the next photo and shows Locket's camera.
  * Constraint: off until switched on in the settings (`Restart`).
  */
 @Suppress("unused")
 val chatPhotoLinkPatch = patch(
     name = "Photo replies in chat",
-    description = "A photo or video sent to exactly one friend also appears in your chat with them, as a photo message. Off until switched on in the settings. [Toggle in Settings: Restart]",
+    description = "A photo or video sent to exactly one friend also appears in your chat with them, as a photo message, and a direct chat gets a camera button on its message bar. Off until switched on in the settings. [Toggle in Settings: Restart]",
     default = true,
 ) {
     compatibleWith(COMPATIBILITY_LOCKET)
@@ -91,8 +94,15 @@ val chatPhotoLinkPatch = patch(
             method.addInstructions(0, rewriteSmali)
         }
 
+        // The camera button in a direct chat: `AppChatLock` says when a chat is entered and left, the command
+        // channel answers "route" with the friend of that chat, and `SendLists` keeps the setter of the friends row,
+        // so that this friend can be chosen for the next photo. All of them are applied once, whoever asks.
         queueBundleMutations(
             "Photo replies in chat",
+            HermesMutation.CommandChannel,
+            HermesMutation.AppChatLock,
+            HermesMutation.FriendDirectorySync,
+            HermesMutation.SendLists(),
             HermesMutation.ChatPhotoLink(),
         )
     }

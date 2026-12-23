@@ -1,0 +1,841 @@
+// extensions/locket/src/main/java/app/zaxor/extension/locket/LocketChatButton.java
+// Java / Android API 26+ / A camera button on the message bar of a direct chat
+
+package app.zaxor.extension.locket;
+
+import android.app.Activity;
+import android.content.Context;
+import android.graphics.Color;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.SystemClock;
+import android.text.Layout;
+import android.text.TextUtils;
+import android.util.TypedValue;
+import android.view.Gravity;
+import android.view.MotionEvent;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.ViewTreeObserver;
+import android.view.inputmethod.InputMethodManager;
+import android.widget.EditText;
+import android.widget.FrameLayout;
+import android.widget.ImageView;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+
+import java.lang.ref.WeakReference;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * A camera button on the message bar of a direct chat, the way the app Forket has one: press it, Locket's camera
+ * comes up with the friend of that chat already chosen, and the photo that is sent lands in the chat (the chat part
+ * is {@link LocketChatPhotoLink}; both belong to the feature {@code CHAT_PHOTO_LINK}).
+ *
+ * <p>How it knows things, on Locket 1.247.3 (React Native):
+ * <ul>
+ *   <li>{@code locket:lock:1} / {@code locket:lock:0} say that a chat was entered or left (the {@code AppChatLock}
+ *       mutation).</li>
+ *   <li>The command {@code route} of the command channel is answered with
+ *       {@code locket:route:{"name","uid","selectedFriends"}}: the focused route, the friend of an open direct chat
+ *       ({@code Conversation} is opened with {@code params.uid}) and what the friends row under a new photo has
+ *       selected. Every answer is a snapshot and is handled as one, so a lost answer shifts nothing.</li>
+ *   <li>The command {@code selectedFriends} sets that selection (the {@code SendLists} mutation keeps the setter of
+ *       the row, which {@code Home} renders from the start). Locket puts the selection back to everyone when a photo
+ *       was sent or thrown away.</li>
+ * </ul>
+ *
+ * <p>What a press does: the friend is chosen and stays chosen ("armed") while the camera page is used; whenever
+ * Locket has put the selection back to everyone it is chosen again, so a second try after a discarded shot still
+ * goes to the chat. A line on the camera page says so and ends it. The post of the photo ends it too and brings the
+ * chat back. Going back to a chat ends it. What the friends row shows is always what is sent: when the user picks
+ * somebody else there, the button lets go.
+ *
+ * <p>The place of the button comes from the chat's real input field: Locket's style sheet puts the bar 16 from the
+ * edge and the text 24 further in, which leaves room for an icon in front of the first letter.
+ */
+final class LocketChatButton {
+
+    /** Command type and bridge tag of the route question. */
+    static final String CHANNEL = "route";
+    static final String DM_ROUTE = "Conversation";
+    static final String CAMERA_ROUTE = "Home";
+    static final String CHAT_TAB = "ConversationStack";
+    /** Locket's own mark for "everyone" in the selection of the friends row. */
+    static final String ALL_FRIENDS = "__ALL_FRIENDS__";
+
+    static final int WAIT = 0;
+    static final int KEEP = 1;
+    static final int CHOOSE_AGAIN = 2;
+    static final int LET_GO = 3;
+    static final int CANCEL = 4;
+    static final int HIDE = 5;
+
+    /** How often Locket is asked while a chat is open, and while a friend is armed. */
+    static final long THREAD_MS = 2500L;
+    static final long ARMED_MS = 1000L;
+    static final long FIRST_MS = 300L;
+    /** After a press the chat may still be reported as the focused route for this long. */
+    static final long SETTLE_MS = 1500L;
+    /** A press waits this long for Locket to say who the chat is with. */
+    static final long PRESS_MS = 2500L;
+    /** A post this soon after the selection went back to everyone is the photo that was just sent. */
+    static final long SENT_MS = 6000L;
+    /** A post may also come first; then the selection has to go back to everyone within this time. */
+    static final long POSTED_MS = 1500L;
+    /** So many times the friend is chosen without Locket ever showing it before the button gives up. */
+    static final int TRIES = 4;
+
+    static final float ICON_DP = 18f;
+    static final float ICON_GAP_DP = 4f;
+    static final float BAR_LEFT_DP = 16f;
+    static final float TOUCH_LEFT_DP = 12f;
+    static final float TOUCH_HEIGHT_DP = 44f;
+    static final float NOTICE_TOP_DP = 98f;
+    static final float NOTICE_MAX_DP = 214f;
+    static final int NAME_LETTERS = 14;
+
+    private static final String TAG = "ChatButton";
+    private static final String TAG_BUTTON = "hl_chat_button";
+    private static final String TAG_NOTICE = "hl_chat_notice";
+    private static final long FIND_MS = 300L;
+
+    /** Whatever goes wrong in here must never take Locket down with it. */
+    private static final Handler MAIN = new Handler(Looper.getMainLooper()) {
+        @Override
+        public void dispatchMessage(android.os.Message message) {
+            try {
+                super.dispatchMessage(message);
+            } catch (RuntimeException e) {
+                LocketPatchesLogger.warn(TAG, "Left alone after an error: " + e);
+            }
+        }
+    };
+
+    // All of this is read and written on the main thread only.
+    private static boolean resumed;
+    private static boolean inChat;
+    private static String threadUid;
+    private static long pressedAt;
+    private static String armedUid;
+    private static long armedAt;
+    private static boolean confirmed;
+    private static boolean chosen;
+    private static boolean noticeShown;
+    private static int tries;
+    private static long flippedAt;
+    private static long postedAt;
+    private static boolean ticking;
+    private static boolean placeLogged;
+    private static WeakReference<EditText> input = new WeakReference<>(null);
+    private static long lookedAt;
+
+    /** Read by the thread that posts photos. */
+    private static volatile String armedForPost;
+
+    private LocketChatButton() {
+    }
+
+    /** What Locket answered to the route question. */
+    static final class Report {
+        final String name;
+        final String uid;
+        /** The ids the friends row has selected; {@code null} when Locket did not say. */
+        final List<String> selection;
+
+        Report(String name, String uid, List<String> selection) {
+            this.name = name;
+            this.uid = uid;
+            this.selection = selection;
+        }
+
+        boolean directChat() {
+            return DM_ROUTE.equals(name) && uid != null && !uid.isEmpty();
+        }
+    }
+
+    /** The answer as an object, or {@code null} when it is not one. */
+    static Report read(String payload) {
+        if (payload == null) {
+            return null;
+        }
+        try {
+            JSONObject object = new JSONObject(payload.trim());
+            String name = object.optString("name", "");
+            if (name.isEmpty()) {
+                return null;
+            }
+            Object uid = object.opt("uid");
+            JSONArray selected = object.optJSONArray("selectedFriends");
+            List<String> selection = null;
+            if (selected != null) {
+                selection = new ArrayList<>(selected.length());
+                for (int i = 0; i < selected.length(); i++) {
+                    Object item = selected.opt(i);
+                    if (item instanceof String) {
+                        selection.add((String) item);
+                    }
+                }
+            }
+            return new Report(name, uid instanceof String ? (String) uid : null, selection);
+        } catch (JSONException e) {
+            return null;
+        }
+    }
+
+    static boolean chatRoute(String name) {
+        return name != null && name.contains(DM_ROUTE);
+    }
+
+    /** True when the selection is this one friend and nobody else. */
+    static boolean only(List<?> selection, String uid) {
+        return uid != null && selection != null && selection.size() == 1 && uid.equals(selection.get(0));
+    }
+
+    /** True when the selection is Locket's "everyone", or nobody at all. */
+    static boolean everyone(List<?> selection) {
+        return selection != null && (selection.isEmpty() || only(selection, ALL_FRIENDS));
+    }
+
+    /**
+     * What to do with an armed friend when Locket reports this: {@link #KEEP} it is still chosen,
+     * {@link #CHOOSE_AGAIN} Locket went back to everyone, {@link #LET_GO} the user picked somebody else,
+     * {@link #CANCEL} the user is back in a chat, {@link #HIDE} another screen is in front, {@link #WAIT} nothing
+     * can be said yet.
+     */
+    static int decide(String armed, Report report, long sinceArmedMs) {
+        if (armed == null || report == null) {
+            return WAIT;
+        }
+        if (!CAMERA_ROUTE.equals(report.name)) {
+            if (chatRoute(report.name)) {
+                return sinceArmedMs < SETTLE_MS ? WAIT : CANCEL;
+            }
+            return HIDE;
+        }
+        if (report.selection == null) {
+            return WAIT;
+        }
+        if (only(report.selection, armed)) {
+            return KEEP;
+        }
+        return everyone(report.selection) ? CHOOSE_AGAIN : LET_GO;
+    }
+
+    /**
+     * True when a post for the armed friend is the photo that was just sent from the camera page: Locket puts the
+     * selection back to everyone when a photo is sent, so the two come close together. An upload that took long
+     * arrives when the camera page may be in use again for this chat; then nothing is ended.
+     */
+    static boolean justSent(long flippedAt, long now) {
+        return flippedAt != 0L && now - flippedAt <= SENT_MS;
+    }
+
+    /** The left edge of the icon: just in front of the first letter, never left of {@code minLeft}. */
+    static int iconLeft(int textStart, int icon, int gap, int minLeft) {
+        return Math.max(minLeft, textStart - gap - icon);
+    }
+
+    /**
+     * The height at which the icon is centred: the middle of a one-line field, and the last line of a field that
+     * has grown, where Locket's own send button sits.
+     */
+    static int iconCentre(int top, int height, int lines, int textTop, int lineTop, int lineBottom, int scrollY) {
+        if (lines <= 1 || lineBottom <= lineTop) {
+            return top + height / 2;
+        }
+        int centre = top + textTop + (lineTop + lineBottom) / 2 - scrollY;
+        return Math.max(top, Math.min(top + height, centre));
+    }
+
+    /** A name short enough for the line on the camera page. */
+    static String shortName(String name) {
+        String text = name == null ? "" : name.trim();
+        if (text.length() <= NAME_LETTERS) {
+            return text;
+        }
+        return text.substring(0, NAME_LETTERS - 1).trim() + "\u2026";
+    }
+
+    /** The {@code recipients} of a post as it leaves the app, or {@code null}. */
+    static Object recipients(Map<?, ?> request) {
+        Object data = request == null ? null : request.get("data");
+        return data instanceof Map ? ((Map<?, ?>) data).get("recipients") : null;
+    }
+
+    private static boolean on() {
+        try {
+            return LocketPatchesSettings.isActive(LocketPatchFeature.CHAT_PHOTO_LINK);
+        } catch (RuntimeException e) {
+            return false;
+        }
+    }
+
+    // ------------------------------------------------------------------------------------------------------------
+    // What comes in
+    // ------------------------------------------------------------------------------------------------------------
+
+    /** {@code locket:lock:1} and {@code locket:lock:0}: a chat was entered or left. */
+    static void onChat(final boolean entered) {
+        MAIN.post(new Runnable() {
+            @Override
+            public void run() {
+                inChat = entered;
+                if (!entered) {
+                    threadUid = null;
+                    pressedAt = 0L;
+                    sync();
+                    return;
+                }
+                if (!on()) {
+                    return;
+                }
+                ask();
+                tick();
+            }
+        });
+    }
+
+    /** {@code locket:route:<json>}: Locket's answer to the route question. */
+    static void onRoute(final String payload) {
+        MAIN.post(new Runnable() {
+            @Override
+            public void run() {
+                Report report = read(payload);
+                if (report == null || !on()) {
+                    return;
+                }
+                handle(report);
+            }
+        });
+    }
+
+    /** A photo or video is being posted to these recipients. Comes from the thread that makes the request. */
+    static void onPost(Object recipients) {
+        final String armed = armedForPost;
+        if (armed == null || !(recipients instanceof List) || !only((List<?>) recipients, armed)) {
+            return;
+        }
+        MAIN.post(new Runnable() {
+            @Override
+            public void run() {
+                if (!armed.equals(armedUid)) {
+                    return;
+                }
+                long now = SystemClock.uptimeMillis();
+                if (justSent(flippedAt, now)) {
+                    sent();
+                    return;
+                }
+                // The post may be quicker than the look at the friends row: ask at once and wait a moment.
+                postedAt = now;
+                ask();
+            }
+        });
+    }
+
+    static void onResumed(Activity activity) {
+        resumed = true;
+        MAIN.post(new Runnable() {
+            @Override
+            public void run() {
+                if (!on()) {
+                    return;
+                }
+                if (inChat || armedUid != null) {
+                    ask();
+                    tick();
+                }
+                sync();
+            }
+        });
+    }
+
+    static void onPaused() {
+        resumed = false;
+    }
+
+    // ------------------------------------------------------------------------------------------------------------
+    // The state
+    // ------------------------------------------------------------------------------------------------------------
+
+    private static void handle(Report report) {
+        long now = SystemClock.uptimeMillis();
+        String seen = report.directChat() ? report.uid : null;
+        if (!TextUtils.equals(seen, threadUid)) {
+            threadUid = seen;
+            if (seen != null) {
+                LocketPatchesLogger.info(TAG, "A direct chat is open: button on its message bar");
+            }
+        }
+        if (pressedAt != 0L) {
+            if (now - pressedAt > PRESS_MS) {
+                pressedAt = 0L;
+            } else if (seen != null) {
+                pressedAt = 0L;
+                arm(seen, now);
+            }
+        }
+        if (armedUid != null) {
+            follow(report, now);
+        }
+        sync();
+    }
+
+    /** The photo for the chat has left: everyone again, and back to the chat. */
+    private static void sent() {
+        LocketPatchesLogger.info(TAG, "The photo for the chat is posted: back to the chat");
+        release(true);
+        LocketJsChannel.emit("navigate", CHAT_TAB, 0d);
+    }
+
+    private static void arm(String uid, long now) {
+        armedUid = uid;
+        armedForPost = uid;
+        armedAt = now;
+        confirmed = false;
+        chosen = false;
+        noticeShown = false;
+        tries = 1;
+        flippedAt = 0L;
+        postedAt = 0L;
+        choose(uid);
+        boolean moved = LocketJsChannel.emit("navigate", CAMERA_ROUTE, 0d);
+        LocketPatchesLogger.info(TAG, "Pressed: friend chosen for the next photo, camera asked for (" + moved + ")");
+        MAIN.postDelayed(new Runnable() {
+            @Override
+            public void run() {
+                ask();
+            }
+        }, FIRST_MS);
+        tick();
+    }
+
+    private static void follow(Report report, long now) {
+        String armed = armedUid;
+        switch (decide(armed, report, now - armedAt)) {
+            case KEEP:
+                if (!confirmed) {
+                    LocketPatchesLogger.info(TAG, "Locket shows the chat's friend as the only recipient");
+                }
+                confirmed = true;
+                chosen = true;
+                tries = 0;
+                noticeShown = true;
+                break;
+            case CHOOSE_AGAIN:
+                if (postedAt != 0L && now - postedAt <= POSTED_MS) {
+                    sent();
+                    break;
+                }
+                if (chosen) {
+                    // Locket went back to everyone: the photo was sent or thrown away.
+                    chosen = false;
+                    flippedAt = now;
+                    tries = 0;
+                }
+                if (++tries > TRIES && !confirmed) {
+                    giveUp("the selection never changed");
+                    break;
+                }
+                choose(armed);
+                break;
+            case LET_GO:
+                LocketPatchesLogger.info(TAG, "Somebody else was picked in the friends row: the button lets go");
+                release(false);
+                break;
+            case CANCEL:
+                LocketPatchesLogger.info(TAG, "Back in a chat without a photo: everyone again");
+                release(true);
+                break;
+            case HIDE:
+                noticeShown = false;
+                break;
+            default:
+                if (CAMERA_ROUTE.equals(report.name) && report.selection == null && ++tries > TRIES) {
+                    giveUp("Locket does not report the selection");
+                }
+                break;
+        }
+    }
+
+    private static void giveUp(String why) {
+        LocketPatchesLogger.warn(TAG, "The friend could not be chosen for the photo: " + why);
+        String name = nameOf(armedUid);
+        release(false);
+        toast(LocketI18n.tr(
+                "Không chọn sẵn được người nhận. Chụp xong hãy tự chọn " + (name.isEmpty() ? "người đó" : name)
+                        + " ở hàng bạn bè.",
+                "The recipient could not be chosen for you. After the shot, pick "
+                        + (name.isEmpty() ? "them" : name) + " in the friends row."));
+    }
+
+    /** Ends the armed state; with [everyone] the friends row goes back to everyone. */
+    private static void release(boolean everyone) {
+        armedUid = null;
+        armedForPost = null;
+        confirmed = false;
+        chosen = false;
+        noticeShown = false;
+        flippedAt = 0L;
+        postedAt = 0L;
+        tries = 0;
+        if (everyone) {
+            choose(ALL_FRIENDS);
+        }
+        sync();
+    }
+
+    private static void choose(String uid) {
+        LocketJsChannel.emitJson(LocketSendLists.CHANNEL, new JSONArray().put(uid).toString());
+    }
+
+    private static boolean ask() {
+        return LocketJsChannel.emit(CHANNEL, "", 0d);
+    }
+
+    /** Asks again and again while there is something to follow. */
+    private static void tick() {
+        if (ticking) {
+            return;
+        }
+        ticking = true;
+        MAIN.postDelayed(new Runnable() {
+            @Override
+            public void run() {
+                ticking = false;
+                if (!resumed || !on() || (armedUid == null && !inChat)) {
+                    return;
+                }
+                ask();
+                tick();
+            }
+        }, armedUid != null ? ARMED_MS : THREAD_MS);
+    }
+
+    private static void pressed(Activity activity) {
+        if (!ask()) {
+            toast(LocketI18n.tr("Locket chưa sẵn sàng, thử lại sau giây lát.", "Locket is not ready yet, try again."));
+            return;
+        }
+        pressedAt = SystemClock.uptimeMillis();
+        try {
+            InputMethodManager keyboard = (InputMethodManager) activity.getSystemService(Context.INPUT_METHOD_SERVICE);
+            View focus = activity.getCurrentFocus();
+            if (keyboard != null && focus != null) {
+                keyboard.hideSoftInputFromWindow(focus.getWindowToken(), 0);
+            }
+        } catch (RuntimeException e) {
+            LocketPatchesLogger.debug(TAG, "Keyboard not hidden: " + e);
+        }
+        MAIN.postDelayed(new Runnable() {
+            @Override
+            public void run() {
+                if (pressedAt != 0L && SystemClock.uptimeMillis() - pressedAt >= PRESS_MS) {
+                    pressedAt = 0L;
+                    LocketPatchesLogger.warn(TAG, "Pressed, but Locket did not say who the chat is with");
+                    toast(LocketI18n.tr("Locket chưa cho biết đang chat với ai, thử lại nhé.",
+                            "Locket did not say who this chat is with, try again."));
+                }
+            }
+        }, PRESS_MS + 50L);
+    }
+
+    private static String nameOf(String uid) {
+        if (uid == null) {
+            return "";
+        }
+        try {
+            for (LocketFriendMuteStore.FriendEntry friend
+                    : LocketFriendMuteStore.getAllFriends(LocketPatchesSettings.getAppContext())) {
+                if (uid.equals(friend.uid)) {
+                    return shortName(friend.name);
+                }
+            }
+        } catch (RuntimeException e) {
+            LocketPatchesLogger.debug(TAG, "Friend's name not read: " + e);
+        }
+        return "";
+    }
+
+    static String noticeText(String name) {
+        return name == null || name.isEmpty()
+                ? LocketI18n.tr("Gửi vào đoạn chat  ·  Hủy", "Goes into the chat  ·  Cancel")
+                : LocketI18n.tr("Gửi cho " + name + "  ·  Hủy", "For " + name + "  ·  Cancel");
+    }
+
+    // ------------------------------------------------------------------------------------------------------------
+    // What is drawn
+    // ------------------------------------------------------------------------------------------------------------
+
+    private static void sync() {
+        Activity activity = LocketPatchesEntry.getCurrentActivity();
+        if (activity == null) {
+            return;
+        }
+        View content;
+        try {
+            content = activity.findViewById(android.R.id.content);
+        } catch (RuntimeException e) {
+            return;
+        }
+        if (!(content instanceof FrameLayout)) {
+            return;
+        }
+        FrameLayout root = (FrameLayout) content;
+        boolean active = on();
+        boolean wantButton = active && threadUid != null && armedUid == null;
+        boolean wantNotice = active && armedUid != null && noticeShown;
+        View button = root.findViewWithTag(TAG_BUTTON);
+        if (wantButton && button == null) {
+            addButton(activity, root);
+        } else if (!wantButton && button != null) {
+            root.removeView(button);
+        }
+        View notice = root.findViewWithTag(TAG_NOTICE);
+        if (wantNotice && notice == null) {
+            addNotice(activity, root);
+        } else if (!wantNotice && notice != null) {
+            root.removeView(notice);
+        } else if (wantNotice && notice instanceof TextView) {
+            String text = noticeText(nameOf(armedUid));
+            if (!text.contentEquals(((TextView) notice).getText())) {
+                ((TextView) notice).setText(text);
+            }
+        }
+    }
+
+    private static int dp(Context context, float value) {
+        return Math.round(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, value,
+                context.getResources().getDisplayMetrics()));
+    }
+
+    /** The chat's input field: the lowest text field that is on screen. */
+    private static EditText field(ViewGroup root) {
+        EditText known = input.get();
+        if (known != null && known.isAttachedToWindow() && known.isShown() && known.getWidth() > 0) {
+            return known;
+        }
+        long now = SystemClock.uptimeMillis();
+        if (now - lookedAt < FIND_MS) {
+            return null;
+        }
+        lookedAt = now;
+        EditText best = null;
+        int bestBottom = Integer.MIN_VALUE;
+        int[] at = new int[2];
+        ArrayDeque<View> open = new ArrayDeque<>();
+        open.add(root);
+        while (!open.isEmpty()) {
+            View view = open.removeLast();
+            if (view.getVisibility() != View.VISIBLE) {
+                continue;
+            }
+            if (view instanceof EditText) {
+                if (view.getWidth() > 0 && view.isShown()) {
+                    view.getLocationInWindow(at);
+                    int bottom = at[1] + view.getHeight();
+                    if (bottom > bestBottom) {
+                        bestBottom = bottom;
+                        best = (EditText) view;
+                    }
+                }
+            } else if (view instanceof ViewGroup) {
+                ViewGroup group = (ViewGroup) view;
+                for (int i = 0; i < group.getChildCount(); i++) {
+                    open.add(group.getChildAt(i));
+                }
+            }
+        }
+        input = new WeakReference<>(best);
+        return best;
+    }
+
+    private static void addButton(final Activity activity, final FrameLayout root) {
+        final int icon = dp(activity, ICON_DP);
+        final int gap = dp(activity, ICON_GAP_DP);
+        final int minLeft = dp(activity, BAR_LEFT_DP + 2f);
+        final int touchLeft = dp(activity, TOUCH_LEFT_DP);
+        final int width = touchLeft + icon + gap / 2;
+        final int height = dp(activity, TOUCH_HEIGHT_DP);
+        final ImageView button = new ImageView(activity);
+        button.setTag(TAG_BUTTON);
+        button.setImageDrawable(new LocketGlyph(LocketGlyph.CAMERA, 0xE6FFFFFF, 1.9f));
+        button.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        int vertical = Math.max(0, (height - icon) / 2);
+        button.setPadding(touchLeft, vertical, Math.max(0, width - touchLeft - icon), vertical);
+        button.setContentDescription(LocketI18n.tr("Chụp ảnh gửi vào đoạn chat này", "Take a photo for this chat"));
+        button.setVisibility(View.INVISIBLE);
+        FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(width, height);
+        params.gravity = Gravity.TOP | Gravity.START;
+        root.addView(button, params);
+        final int[] at = new int[2];
+        final int[] base = new int[2];
+        final Runnable place = new Runnable() {
+            @Override
+            public void run() {
+                EditText field = field(root);
+                if (field == null) {
+                    if (button.getVisibility() == View.VISIBLE) {
+                        button.setVisibility(View.INVISIBLE);
+                    }
+                    return;
+                }
+                field.getLocationInWindow(at);
+                root.getLocationInWindow(base);
+                int left = at[0] - base[0];
+                int top = at[1] - base[1];
+                Layout layout = field.getLayout();
+                int lines = layout == null ? 1 : layout.getLineCount();
+                int last = Math.max(0, lines - 1);
+                int centre = iconCentre(top, field.getHeight(), lines, field.getTotalPaddingTop(),
+                        layout == null ? 0 : layout.getLineTop(last), layout == null ? 0 : layout.getLineBottom(last),
+                        field.getScrollY());
+                int x = iconLeft(left + field.getPaddingLeft(), icon, gap, minLeft) - touchLeft;
+                int y = centre - height / 2;
+                if (button.getTranslationX() != x) {
+                    button.setTranslationX(x);
+                }
+                if (button.getTranslationY() != y) {
+                    button.setTranslationY(y);
+                }
+                if (button.getVisibility() != View.VISIBLE) {
+                    button.setVisibility(View.VISIBLE);
+                }
+                if (!placeLogged) {
+                    placeLogged = true;
+                    float density = activity.getResources().getDisplayMetrics().density;
+                    LocketPatchesLogger.info(TAG, "Message field at " + Math.round(left / density) + "," + Math.round(top / density)
+                            + " dp, " + Math.round(field.getWidth() / density) + "x" + Math.round(field.getHeight() / density)
+                            + ", padding left " + Math.round(field.getPaddingLeft() / density) + "; icon at "
+                            + Math.round((x + touchLeft) / density) + "," + Math.round((centre - icon / 2f) / density));
+                }
+            }
+        };
+        // The keyboard comes and goes and the field grows without telling anyone here: look before every frame.
+        final ViewTreeObserver.OnPreDrawListener follow = new ViewTreeObserver.OnPreDrawListener() {
+            @Override
+            public boolean onPreDraw() {
+                try {
+                    place.run();
+                } catch (RuntimeException e) {
+                    button.setVisibility(View.INVISIBLE);
+                    LocketPatchesLogger.debug(TAG, "Button not placed: " + e);
+                }
+                return true;
+            }
+        };
+        button.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
+            @Override
+            public void onViewAttachedToWindow(View view) {
+                view.getViewTreeObserver().addOnPreDrawListener(follow);
+            }
+
+            @Override
+            public void onViewDetachedFromWindow(View view) {
+                view.getViewTreeObserver().removeOnPreDrawListener(follow);
+            }
+        });
+        if (button.isAttachedToWindow()) {
+            button.getViewTreeObserver().addOnPreDrawListener(follow);
+        }
+        // A press dims the icon for as long as the finger is down.
+        button.setOnTouchListener(new View.OnTouchListener() {
+            @Override
+            public boolean onTouch(View view, MotionEvent event) {
+                int action = event.getActionMasked();
+                if (action == MotionEvent.ACTION_DOWN) {
+                    view.setAlpha(0.45f);
+                } else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+                    view.setAlpha(1f);
+                }
+                return false;
+            }
+        });
+        button.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View view) {
+                try {
+                    pressed(activity);
+                } catch (RuntimeException e) {
+                    LocketPatchesLogger.warn(TAG, "Press not handled: " + e);
+                }
+            }
+        });
+        MAIN.post(place);
+    }
+
+    private static void addNotice(final Activity activity, final FrameLayout root) {
+        final TextView notice = new TextView(activity);
+        notice.setTag(TAG_NOTICE);
+        notice.setText(noticeText(nameOf(armedUid)));
+        notice.setTextColor(Color.WHITE);
+        notice.setTypeface(Typeface.DEFAULT_BOLD);
+        notice.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
+        notice.setSingleLine(true);
+        notice.setEllipsize(TextUtils.TruncateAt.MIDDLE);
+        notice.setMaxWidth(dp(activity, NOTICE_MAX_DP));
+        notice.setGravity(Gravity.CENTER);
+        int side = dp(activity, 12f);
+        int upright = dp(activity, 7f);
+        notice.setPadding(side, upright, side, upright);
+        int glyph = dp(activity, 15f);
+        LocketGlyph camera = new LocketGlyph(LocketGlyph.CAMERA, 0xFFFFFFFF, 1.8f);
+        camera.setBounds(0, 0, glyph, glyph);
+        notice.setCompoundDrawables(camera, null, null, null);
+        notice.setCompoundDrawablePadding(dp(activity, 7f));
+        GradientDrawable pill = new GradientDrawable();
+        pill.setCornerRadius(dp(activity, 17f));
+        pill.setColor(0xB3000000);
+        notice.setBackground(pill);
+        FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT);
+        params.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
+        int inset = 0;
+        android.view.WindowInsets insets = root.getRootWindowInsets();
+        if (insets != null) {
+            inset = insets.getSystemWindowInsetTop();
+        }
+        params.topMargin = inset + dp(activity, NOTICE_TOP_DP);
+        root.addView(notice, params);
+        notice.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View view) {
+                MAIN.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        LocketPatchesLogger.info(TAG, "Cancelled on the camera page: everyone again, back to the chat");
+                        release(true);
+                        LocketJsChannel.emit("navigate", CHAT_TAB, 0d);
+                    }
+                });
+            }
+        });
+    }
+
+    private static void toast(final String text) {
+        final Context context = LocketPatchesSettings.getAppContext();
+        if (context == null) {
+            return;
+        }
+        MAIN.post(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    Toast.makeText(context, text, Toast.LENGTH_LONG).show();
+                } catch (RuntimeException e) {
+                    LocketPatchesLogger.debug(TAG, "Toast not shown: " + e);
+                }
+            }
+        });
+    }
+}

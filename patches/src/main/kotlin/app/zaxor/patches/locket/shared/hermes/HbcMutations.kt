@@ -1037,6 +1037,7 @@ object HermesPatcher {
                 m is HermesMutation.FriendDirectorySync ||
                 m is HermesMutation.BulkSaveMoments ||
                 m is HermesMutation.ChatExport ||
+                m is HermesMutation.SendLists ||
                 m is HermesMutation.InjectVietnameseCaptionPresets
             if (isSingleton && !seenSingletons.add(m)) continue
             out.add(entry)
@@ -1501,6 +1502,8 @@ object HermesPatcher {
                     add("setTimeout")
                     add("length"); add("group"); add("group_id"); add("data"); add("md5"); add("canonical_uid")
                     add("slice"); add("msg"); add("receiver_uid"); add("moment_uid"); add("client_token")
+                    // The "route" command of the command channel, for the camera button in a direct chat.
+                    add("route"); add("getCurrentRoute"); add("params"); add("name"); add("uid")
                     add("sendChatMessageV2"); add("JSON"); add("stringify"); add("String"); add("then")
                     add("concat"); add("bind")
                     add("RNFBConfigModule"); add("__turboModuleProxy"); add("nativeModuleProxy"); add("getConstants")

@@ -114,6 +114,10 @@ public final class LocketChatPhotoLink {
                 toHashMap = read;
             }
             Object raw = read.invoke(wrapper);
+            if (raw instanceof Map) {
+                // The camera button of a direct chat follows the photo it asked for.
+                LocketChatButton.onPost(LocketChatButton.recipients((Map<?, ?>) raw));
+            }
             Map<String, Object> marked = raw instanceof Map ? withToken((Map<?, ?>) raw, tokenStart()) : null;
             if (marked == null) {
                 return wrapper;

@@ -96,6 +96,7 @@ public final class LocketLifecycle implements Application.ActivityLifecycleCallb
         }
         LocketAppLock.onActivityResumed(activity);
         LocketCameraGestures.onActivityResumed(activity);
+        LocketChatButton.onResumed(activity);
         LocketPanicShield.onActivityResumed(activity);
         LocketGridDrawable.refreshAll();
         LocketStreakGuard.checkAndNotifyIfDue(activity);
@@ -134,6 +135,7 @@ public final class LocketLifecycle implements Application.ActivityLifecycleCallb
             return;
         }
         LocketCameraGestures.onActivityPaused();
+        LocketChatButton.onPaused();
         LocketBooth.onPaused();
         LocketPanicShield.onActivityPaused();
         LocketHorizonSensor.unregister();

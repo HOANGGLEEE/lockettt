@@ -302,6 +302,11 @@ internal object Wave5Stage1Rewriter {
         val sendListsId = stringIds["selectedFriends"]
         val setFriendsId = stringIds["setSelectedFriends"]
         val setGroupId = stringIds["setSelectedGroupId"]
+        // Only there when the ChatPhotoLink mutation asks for them ("getCurrentRoute" is asked for by nobody else).
+        val routeId = stringIds["route"]
+        val currentRouteId = stringIds["getCurrentRoute"]
+        val paramsId = stringIds["params"]
+        val nameId = stringIds["name"]
 
         // Uses r0..r15 (16 locals) + Call3 (9 outgoing slots) = 25 <= 127.
         val newFrameSize = maxOf(orig.frameSize, 16 + CALL3_OUTGOING_SLOTS)
@@ -320,6 +325,7 @@ internal object Wave5Stage1Rewriter {
         val lblCheckSongTitle = asm.createLabel("cmdCheckSongTitle")
         val lblEmitChunked = asm.createLabel("cmdEmitChunked")
         val lblCheckSendLists = asm.createLabel("cmdCheckSendLists")
+        val lblCheckRoute = asm.createLabel("cmdCheckRoute")
         val lblFallbackCmds = asm.createLabel("cmdFallback")
         val lblRet = asm.createLabel("cmdHandlerRet")
 
@@ -507,7 +513,7 @@ internal object Wave5Stage1Rewriter {
         if (sendListsId != null && setFriendsId != null && setGroupId != null) {
             val lblFriends = asm.createLabel("cmdSendListsFriends")
             asm.loadConstString(2, sendListsId)
-            asm.jStrictNotEqual(1, 2, lblFallbackCmds)
+            asm.jStrictNotEqual(1, 2, lblCheckRoute)
             asm.getGlobalObject(4)
             asm.getByVal(5, 4, 2)
             asm.jmpFalse(5, lblRet)
@@ -528,6 +534,67 @@ internal object Wave5Stage1Rewriter {
             asm.getProp(7, 5, 8, setFriendsId)
             asm.jmpFalse(7, lblRet)
             asm.call2(8, 7, 9, 6)
+            asm.jmp(lblRet)
+        }
+
+        // 5d. { type: "route" } -> "locket:route:" + JSON.stringify({ name, uid, selectedFriends }): the name of the
+        // focused route, the friend of an open direct chat (`Conversation` is opened with `params.uid`) and what the
+        // friends row under a new photo has selected. Only strings and a list of ids go into the answer.
+        asm.bind(lblCheckRoute)
+        if (routeId != null && currentRouteId != null && paramsId != null && nameId != null) {
+            val lblNoUid = asm.createLabel("cmdRouteNoUid")
+            val lblNoSelection = asm.createLabel("cmdRouteNoSelection")
+            asm.loadConstString(8, routeId) // also the bridge tag
+            asm.jStrictNotEqual(1, 8, lblFallbackCmds)
+            asm.getEnvironment(2, 0) // MainNavigator component env
+            asm.loadFromEnv(2, 2, slots.navRefEnvSlot) // navigationRef
+            asm.jmpFalse(2, lblRet)
+            asm.getProp(3, 2, 4, isReadyId)
+            asm.jmpFalse(3, lblRet)
+            asm.call1(3, 3, 2)
+            asm.jmpFalse(3, lblRet)
+            asm.getProp(3, 2, 4, currentRouteId)
+            asm.jmpFalse(3, lblRet)
+            asm.call1(3, 3, 2) // r3 = navigationRef.getCurrentRoute()
+            asm.jmpFalse(3, lblRet)
+            asm.loadConstString(6, stringWordId)
+            asm.getProp(4, 3, 5, nameId)
+            asm.typeOf(5, 4)
+            asm.jStrictNotEqual(5, 6, lblRet)
+            asm.newObject(13)
+            asm.putNewOwnById(13, 4, nameId)
+            asm.getProp(4, 3, 5, paramsId)
+            asm.jmpFalse(4, lblNoUid)
+            asm.getProp(4, 4, 5, uidId)
+            asm.typeOf(5, 4)
+            asm.jStrictNotEqual(5, 6, lblNoUid)
+            asm.putNewOwnById(13, 4, uidId)
+            asm.bind(lblNoUid)
+            asm.getGlobalObject(9)
+            if (sendListsId != null) {
+                asm.loadConstString(5, sendListsId)
+                asm.getByVal(4, 9, 5) // the latest props of the friends row, kept by SendLists
+                asm.jmpFalse(4, lblNoSelection)
+                asm.getProp(4, 4, 5, sendListsId)
+                asm.jmpFalse(4, lblNoSelection)
+                asm.putNewOwnById(13, 4, sendListsId)
+            }
+            asm.bind(lblNoSelection)
+            asm.getProp(4, 9, 5, jsonId)
+            asm.jmpFalse(4, lblRet)
+            asm.getProp(5, 4, 6, stringifyId)
+            asm.jmpFalse(5, lblRet)
+            asm.call2(13, 5, 4, 13) // r13 = JSON.stringify(report)
+            emitVolumeBridgeTaggedPayload(
+                asm = asm,
+                stringIds = stringIds,
+                rTagStr = 8,
+                rPayloadStr = 13,
+                rMod = 2,
+                rTmp0 = 3,
+                rTmp1 = 4,
+                rTmp2 = 5,
+            )
             asm.jmp(lblRet)
         }
 
