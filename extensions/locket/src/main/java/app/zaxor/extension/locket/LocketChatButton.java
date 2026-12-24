@@ -84,6 +84,13 @@ final class LocketChatButton {
     static final String CHANNEL = "route";
     static final String DM_ROUTE = "Conversation";
     static final String CAMERA_ROUTE = "Home";
+    /**
+     * What Locket reports as the focused route while its camera page is in front. "Home" is the tab, and that is
+     * what the page is asked for by; but the tab holds a navigator of its own (the history: "Gallery" with
+     * "History" on top of it), and the focused route of the whole tree is the screen of that navigator. On the
+     * user's phone the page was never reported as "Home" (1.65.59, 2026-12-24).
+     */
+    static final String[] CAMERA_ROUTES = {CAMERA_ROUTE, "Gallery", "History"};
     static final String CHAT_TAB = "ConversationStack";
     /** Locket's own mark for "everyone" in the selection of the friends row. */
     static final String ALL_FRIENDS = "__ALL_FRIENDS__";
@@ -156,6 +163,8 @@ final class LocketChatButton {
     private static boolean resumed;
     private static boolean inChat;
     private static String threadUid;
+    /** The route Locket reported last, for the log: what the screens are called is only known from a phone. */
+    private static String lastRoute;
     private static long pressedAt;
     private static boolean pressedForShutter = true;
     private static String armedUid;
@@ -251,6 +260,23 @@ final class LocketChatButton {
         return name != null && name.contains(DM_ROUTE);
     }
 
+    /**
+     * True when this route is Locket's camera page. While a photo of the chat's own camera is on its way
+     * ([ownPicture]) the camera's layer covers Locket and takes every touch, so the only move away from the chat is
+     * the one this class asked for: whatever is reported then that is not a chat is the camera page.
+     */
+    static boolean cameraRoute(String name, boolean ownPicture) {
+        if (name == null) {
+            return false;
+        }
+        for (String known : CAMERA_ROUTES) {
+            if (known.equals(name)) {
+                return true;
+            }
+        }
+        return ownPicture && !chatRoute(name);
+    }
+
     /** True when the selection is this one friend and nobody else. */
     static boolean only(List<?> selection, String uid) {
         return uid != null && selection != null && selection.size() == 1 && uid.equals(selection.get(0));
@@ -268,10 +294,14 @@ final class LocketChatButton {
      * can be said yet.
      */
     static int decide(String armed, Report report, long sinceArmedMs) {
+        return decide(armed, report, sinceArmedMs, false);
+    }
+
+    static int decide(String armed, Report report, long sinceArmedMs, boolean ownPicture) {
         if (armed == null || report == null) {
             return WAIT;
         }
-        if (!CAMERA_ROUTE.equals(report.name)) {
+        if (!cameraRoute(report.name, ownPicture)) {
             if (chatRoute(report.name)) {
                 return sinceArmedMs < SETTLE_MS ? WAIT : CANCEL;
             }
@@ -293,8 +323,13 @@ final class LocketChatButton {
      */
     static boolean sendNow(boolean sendsAtOnce, boolean sawShutter, boolean asked, String armed, Report report,
             long reviewForMs) {
+        return sendNow(sendsAtOnce, sawShutter, asked, armed, report, reviewForMs, false);
+    }
+
+    static boolean sendNow(boolean sendsAtOnce, boolean sawShutter, boolean asked, String armed, Report report,
+            long reviewForMs, boolean ownPicture) {
         return sendsAtOnce && sawShutter && !asked && armed != null && report != null
-                && CAMERA_ROUTE.equals(report.name) && MODE_SEND.equals(report.mode) && !report.sendDisabled
+                && cameraRoute(report.name, ownPicture) && MODE_SEND.equals(report.mode) && !report.sendDisabled
                 && only(report.selection, armed) && reviewForMs >= REVIEW_MS;
     }
 
@@ -306,7 +341,7 @@ final class LocketChatButton {
     static boolean fireNow(boolean ownPicture, boolean staged, boolean viewfinder, String armed, Report report,
             long sinceArmedMs, long sinceFiredMs, int fires) {
         return ownPicture && staged && viewfinder && armed != null && report != null
-                && CAMERA_ROUTE.equals(report.name) && MODE_CAPTURE.equals(report.mode)
+                && cameraRoute(report.name, ownPicture) && MODE_CAPTURE.equals(report.mode)
                 && only(report.selection, armed) && sinceArmedMs >= FIRE_SETTLE_MS
                 && fires < FIRES && (fires == 0 || sinceFiredMs >= FIRE_AGAIN_MS);
     }
@@ -469,6 +504,11 @@ final class LocketChatButton {
 
     private static void handle(Report report) {
         long now = SystemClock.uptimeMillis();
+        if (!TextUtils.equals(report.name, lastRoute)) {
+            lastRoute = report.name;
+            LocketPatchesLogger.info(TAG, "Locket's screen: " + report.name + ", button " + report.mode
+                    + (armedUid != null ? ", a friend is chosen for the next photo" : ""));
+        }
         String seen = report.directChat() ? report.uid : null;
         if (!TextUtils.equals(seen, threadUid)) {
             threadUid = seen;
@@ -617,7 +657,7 @@ final class LocketChatButton {
 
     private static void follow(Report report, long now) {
         String armed = armedUid;
-        switch (decide(armed, report, now - armedAt)) {
+        switch (decide(armed, report, now - armedAt, ownPicture)) {
             case KEEP:
                 if (!confirmed) {
                     LocketPatchesLogger.info(TAG, "Locket shows the chat's friend as the only recipient");
@@ -666,7 +706,7 @@ final class LocketChatButton {
                 noticeShown = false;
                 break;
             default:
-                if (CAMERA_ROUTE.equals(report.name) && report.selection == null && ++tries > TRIES) {
+                if (cameraRoute(report.name, ownPicture) && report.selection == null && ++tries > TRIES) {
                     giveUp("Locket does not report the selection");
                 }
                 break;
@@ -703,7 +743,7 @@ final class LocketChatButton {
                 LocketPatchesLogger.info(TAG, "A photo was already waiting on the review screen: it is left to the user");
             }
         }
-        if (sendNow(sendsAtOnce, sawShutter, sendAsked, armed, report, now - reviewSince)) {
+        if (sendNow(sendsAtOnce, sawShutter, sendAsked, armed, report, now - reviewSince, ownPicture)) {
             sendAsked = true;
             sendPresses++;
             boolean asked = LocketJsChannel.emit(CHANNEL, armed, 0d);

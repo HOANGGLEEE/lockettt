@@ -207,6 +207,47 @@ public class LocketChatButtonTest {
     }
 
     @Test
+    public void theCameraPageIsKnownByTheScreensInsideItsTab() {
+        // The tab, and the two screens of the navigator inside it, which is what the phone reports.
+        assertTrue(LocketChatButton.cameraRoute("Home", false));
+        assertTrue(LocketChatButton.cameraRoute("Gallery", false));
+        assertTrue(LocketChatButton.cameraRoute("History", false));
+        assertFalse(LocketChatButton.cameraRoute("Conversation", false));
+        assertFalse(LocketChatButton.cameraRoute("Settings", false));
+        assertFalse(LocketChatButton.cameraRoute(null, false));
+        // The friend is kept, the shutter fires and send is pressed there as on "Home".
+        assertEquals(LocketChatButton.KEEP, LocketChatButton.decide("f", report("Gallery", null, "f"), 5000));
+        assertTrue(LocketChatButton.sendNow(true, true, false, "f",
+                new LocketChatButton.Report("Gallery", null, Arrays.asList("f"), "send", false),
+                LocketChatButton.REVIEW_MS));
+        assertTrue(LocketChatButton.fireNow(true, true, true, "f",
+                new LocketChatButton.Report("Gallery", null, Arrays.asList("f"), "capture", false),
+                LocketChatButton.FIRE_SETTLE_MS, 0, 0));
+    }
+
+    @Test
+    public void whileAPhotoOfTheChatsOwnCameraIsOnItsWayAnyScreenButAChatIsTheCameraPage() {
+        // The camera's layer covers Locket then: the only move away from the chat is the one that was asked for.
+        assertTrue(LocketChatButton.cameraRoute("SomethingNew", true));
+        assertFalse(LocketChatButton.cameraRoute("Conversation", true));
+        assertFalse(LocketChatButton.cameraRoute("GroupConversation", true));
+        assertFalse(LocketChatButton.cameraRoute(null, true));
+        assertEquals(LocketChatButton.KEEP,
+                LocketChatButton.decide("f", report("SomethingNew", null, "f"), 5000, true));
+        assertEquals(LocketChatButton.HIDE,
+                LocketChatButton.decide("f", report("SomethingNew", null, "f"), 5000, false));
+        assertEquals(LocketChatButton.CANCEL,
+                LocketChatButton.decide("f", report("Conversation", "f", "f"), 5000, true));
+        // Never sent from a screen that is not known to be the camera page when the user is free to move.
+        assertFalse(LocketChatButton.sendNow(true, true, false, "f",
+                new LocketChatButton.Report("SomethingNew", null, Arrays.asList("f"), "send", false),
+                LocketChatButton.REVIEW_MS, false));
+        assertTrue(LocketChatButton.sendNow(true, true, false, "f",
+                new LocketChatButton.Report("SomethingNew", null, Arrays.asList("f"), "send", false),
+                LocketChatButton.REVIEW_MS, true));
+    }
+
+    @Test
     public void theChatComesBackOnceLocketHasTakenThePhotoOfItsOwnCamera() {
         // Send was pressed here for the photo of the chat's own camera: no waiting for the upload.
         assertTrue(LocketChatButton.leftAtSend(true, true));
