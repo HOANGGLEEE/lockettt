@@ -70,7 +70,11 @@ private val chatPhotoCallableFromUrlFingerprint = Fingerprint(
  * 5. Extension (`LocketChatCamera`): the button opens the mod's own camera as a layer over the chat. Its photo is
  *    staged as Locket's next capture (`LocketTextStatusRenderer.stageNextCameraReview`, taken up by the photo
  *    pipeline of the camera filters patch), Locket's shutter is pressed for it through the timer patch's "fire",
- *    and step 4 sends it. Locket's own review screen stays hidden under the layer.
+ *    and step 4 sends it. Locket's own review screen stays hidden under the layer. The chat comes back as soon as
+ *    Locket has taken the photo for sending; the upload goes on behind it.
+ * 6. HBC (`ChatPhotoLinkRewriter.hideDefaultTextBubble`): in a direct chat a message that points at a Locket is
+ *    drawn as that Locket's picture with the text in a bubble below. The bubble of the default text, which only
+ *    marks a photo message, is not displayed, so the photo stands alone as on the 2.6.2 line.
  * Constraint: off until switched on in the settings (`Restart`).
  */
 @Suppress("unused")

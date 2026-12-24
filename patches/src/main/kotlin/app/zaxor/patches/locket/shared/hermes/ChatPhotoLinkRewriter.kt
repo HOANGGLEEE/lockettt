@@ -7,8 +7,11 @@ import app.zaxor.patches.locket.shared.hermes.HbcDocument.Companion.FLAG_HAS_DEB
 import app.zaxor.patches.locket.shared.hermes.HbcOpcodes.CALL2_OUTGOING_SLOTS
 import app.zaxor.patches.locket.shared.hermes.HbcOpcodes.CALL_HEADER_SLOTS
 import app.zaxor.patches.locket.shared.hermes.HbcOpcodes.OP_CALL2
+import app.zaxor.patches.locket.shared.hermes.HbcOpcodes.OP_DEFINE_OWN_BY_INDEX
 import app.zaxor.patches.locket.shared.hermes.HbcOpcodes.OP_JMP_LONG
+import app.zaxor.patches.locket.shared.hermes.HbcOpcodes.OP_LOAD_CONST_UNDEFINED
 import app.zaxor.patches.locket.shared.hermes.HbcOpcodes.OP_LOAD_FROM_ENVIRONMENT
+import app.zaxor.patches.locket.shared.hermes.HbcOpcodes.OP_NEW_ARRAY
 import app.zaxor.patches.locket.shared.hermes.HbcOpcodes.OP_RESUME_GENERATOR
 import app.zaxor.patches.locket.shared.hermes.HbcOpcodes.OP_START_GENERATOR
 
@@ -29,6 +32,10 @@ import app.zaxor.patches.locket.shared.hermes.HbcOpcodes.OP_START_GENERATOR
  *
  * The extension switches it on by publishing the default text ([HermesMutation.ChatPhotoLink.textKey]) and the
  * start of the message token ([HermesMutation.ChatPhotoLink.tokenKey]) as config values.
+ *
+ * A photo without a caption goes into the chat with that default text, the way newer Lockets mark a picture
+ * message. Newer Lockets do not show the text; this one would put it into a bubble under every such photo, so
+ * [hideDefaultTextBubble] takes that bubble off the screen.
  */
 internal object ChatPhotoLinkRewriter {
 
@@ -36,6 +43,11 @@ internal object ChatPhotoLinkRewriter {
     private const val SCRATCH_REGISTERS = 7
     private const val TOKEN_TAIL_LENGTH = 12
     private const val SEND_BUTTON_REGISTERS = 3
+    private const val BUBBLE_SCRATCH_REGISTERS = 5
+
+    /** The component that draws a message of a direct chat that points at a Locket, and what marks it. */
+    const val PHOTO_MESSAGE_FUNCTION = "ReplyMomentMessage"
+    val PHOTO_MESSAGE_ANCHORS = listOf("replyMoment", "replyMomentImage", "jsxs", "View", "record", "item")
 
     /** The global that holds the latest props of the capture and send button; also the name of its send handler. */
     const val SEND_BUTTON_KEY = "onSendPress"
@@ -268,7 +280,220 @@ internal object ChatPhotoLinkRewriter {
             siteLabel = mutation.label,
             exceptionHandlerMap = inserted.origToNewPc,
         )
-        return RelocationResult(message.sites + keepSendButton(doc, stringIds, mutation).sites)
+        return RelocationResult(
+            message.sites + keepSendButton(doc, stringIds, mutation).sites +
+                hideDefaultTextBubble(doc, stringIds, mutation).sites,
+        )
+    }
+
+    /** Where `ReplyMomentMessage` puts the picture and the bubble of the text together. */
+    private class BubbleSite(
+        val insertOff: Int,
+        val bubble: Int,
+        val env: Int,
+        val jsxSlot: Int,
+        val viewSlot: Int,
+    )
+
+    /**
+     * In a direct chat `ReplyMomentMessage` draws a message that points at a Locket as that Locket's picture with
+     * the text of the message in a bubble below it: `jsxs(View, {style: styles.replyMoment, children: [picture,
+     * bubble]})`. Right before that element is built this adds
+     *
+     * ```
+     * item = props.record.item
+     * if (item.body === config[textKey] && !item.reactions.length)
+     *     bubble = jsx(View, {style: {display: "none"}, children: bubble})
+     * ```
+     *
+     * so a photo that was sent into the chat without a caption shows as the photo alone, as newer Lockets show
+     * it. The bubble stays in the tree (its `ref` and its layout callback keep working, a long press on the
+     * picture measures it), it only takes no room and is not drawn. With a reaction on the message the bubble
+     * stays visible, because the reaction hangs on it. While the feature is off nothing is published under
+     * [HermesMutation.ChatPhotoLink.textKey] and every bubble is drawn as before.
+     */
+    private fun hideDefaultTextBubble(
+        doc: HbcDocument,
+        stringIds: Map<String, Int>,
+        mutation: HermesMutation.ChatPhotoLink,
+    ): RelocationResult {
+        val orig = RNFBConfigGuardRewriter.findUniqueTarget(
+            doc = doc,
+            stringIds = stringIds,
+            functionName = PHOTO_MESSAGE_FUNCTION,
+            requiredStrings = PHOTO_MESSAGE_ANCHORS,
+        )
+        require(!orig.overflowed && (orig.flags and FLAG_HAS_DEBUG_INFO) == 0) {
+            "fn#${orig.index} uses unsupported header or debug flags."
+        }
+        val origCode = doc.copySlice(orig.codeOffset, orig.codeSize)
+        val site = findBubbleSite(origCode, stringIds, orig.index)
+
+        val limit = orig.frameSize - CALL3_OUTGOING_SLOTS
+        require(site.bubble < limit && site.env < limit) {
+            "fn#${orig.index} keeps the bubble or its environment in the call area."
+        }
+        val free = (0 until limit).filter {
+            it != site.bubble && it != site.env &&
+                !HbcDecoder.canReadBeforeWrite(origCode, listOf(site.insertOff), it)
+        }
+        require(free.size >= BUBBLE_SCRATCH_REGISTERS) {
+            "fn#${orig.index} has only ${free.size} free registers where the bubble is placed."
+        }
+        val (a, b, c, d, e) = free.takeLast(BUBBLE_SCRATCH_REGISTERS)
+
+        val inserted = HbcRelocator.insertAndAdjustJumpsWithMap(
+            origCode = origCode,
+            insertOff = site.insertOff,
+            insertedBlock = byteArrayOf(OP_JMP_LONG, 0, 0, 0, 0),
+            label = "${mutation.label}:bubble",
+        )
+        val cache = maxOf(orig.highestReadCacheIndex, HbcDecoder.maxUsedReadCacheIndex(inserted.code))
+        val asm = HbcAssembler(doc, initialReadCacheIndex = cache + 1, initialCapacity = inserted.code.size + 512)
+        val stub = inserted.insertedAtPc
+        val resume = inserted.origToNewPc.getValue(site.insertOff)
+        asm.emitRaw(inserted.code)
+
+        val start = asm.pc
+        val back = asm.createLabel("chatPhotoBubbleBack")
+        fun id(name: String) = stringIds.getValue(name)
+
+        // 1. The message: its text, and no reaction on it.
+        asm.loadParam(d, 1)
+        asm.jmpFalse(d, back)
+        asm.getProp(d, d, c, id("record"))
+        asm.jmpFalse(d, back)
+        asm.getProp(d, d, c, id("item"))
+        asm.jmpFalse(d, back)
+        asm.getProp(e, d, c, id("body"))
+        asm.jmpFalse(e, back)
+        val noReaction = asm.createLabel("chatPhotoBubbleNoReaction")
+        asm.getProp(d, d, c, id("reactions"))
+        asm.jmpFalse(d, noReaction)
+        asm.getProp(d, d, c, id("length"))
+        asm.jmpTrue(d, back)
+        asm.bind(noReaction)
+
+        // 2. Switched on, and the text is the default text?
+        val config = asm.createLabel("chatPhotoBubbleConfig")
+        RNFBConfigGuardRewriter.emitLoadConfigObject(
+            asm = asm, doc = doc, stringIds = stringIds, r0 = a, r1 = b, r2 = c, onLoaded = config, onMissing = back,
+        )
+        asm.bind(config)
+        asm.getProp(d, b, c, id(mutation.textKey))
+        asm.jmpFalse(d, back)
+        asm.jStrictNotEqual(e, d, back)
+
+        // 3. bubble = jsx(View, {style: {display: "none"}, children: bubble}); the keys go in by value, which
+        //    works for every kind of string.
+        asm.loadFromEnv(a, site.env, site.jsxSlot)
+        asm.jmpFalse(a, back)
+        asm.getProp(d, a, c, id("jsx"))
+        asm.jmpFalse(d, back) // d = jsx
+        asm.loadFromEnv(a, site.env, site.viewSlot)
+        asm.jmpFalse(a, back)
+        asm.getProp(e, a, c, id("View"))
+        asm.jmpFalse(e, back) // e = View
+        asm.newObject(a)
+        asm.loadConstString(c, id("display"))
+        asm.loadConstString(b, id("none"))
+        asm.putByVal(a, c, b) // a = {display: "none"}
+        asm.newObject(b)
+        asm.loadConstString(c, id("style"))
+        asm.putByVal(b, c, a)
+        asm.loadConstString(c, id("children"))
+        asm.putByVal(b, c, site.bubble) // b = the props
+        asm.loadConstOp(OP_LOAD_CONST_UNDEFINED, a)
+        asm.call3(site.bubble, d, a, e, b)
+
+        asm.bind(back)
+        val end = asm.pc
+        asm.emitByte(OP_JMP_LONG)
+        asm.emitI32Le(resume - end)
+
+        val code = asm.finish()
+        HbcOpcodes.writeU32Le(code, stub + 1, (start - stub).toLong() and 0xffffffffL)
+        return HbcRelocator.relocateSmallFunction(
+            doc = doc,
+            orig = orig,
+            newCode = code,
+            newFrameSize = orig.frameSize,
+            newHighestReadCacheIndex = maxOf(orig.highestReadCacheIndex, asm.highestReadCacheIndex),
+            siteLabel = "${mutation.label}:bubble",
+            exceptionHandlerMap = inserted.origToNewPc,
+        )
+    }
+
+    /**
+     * The element is built as
+     *
+     * ```
+     * module = environment[jsxSlot]          <- the new code goes in behind this instruction
+     * jsxs = module.jsxs
+     * module = environment[viewSlot]; View = module.View
+     * props = {}; props.style = styles.replyMoment
+     * children = [picture, bubble]
+     * ```
+     *
+     * The place is inside the block that builds the element, so no jump lands on it, and the environment is still
+     * in its register there.
+     */
+    private fun findBubbleSite(code: ByteArray, stringIds: Map<String, Int>, index: Int): BubbleSite {
+        val styleId = stringIds.getValue("replyMoment")
+        val jsxsId = stringIds.getValue("jsxs")
+        val viewId = stringIds.getValue("View")
+
+        val starts = ArrayList<Int>()
+        var pos = 0
+        while (pos < code.size) {
+            starts.add(pos)
+            pos += HbcOpcodes.stepInstruction(code, pos, code.size)
+        }
+        val styles = starts.indices.filter { HbcDecoder.decodeGetById(code, starts[it])?.stringId == styleId }
+        require(styles.size == 1) { "fn#$index reads the style of a photo message ${styles.size} times." }
+        val style = styles.single()
+
+        // Backwards: the nearest `module.jsxs` and, between it and the style, `module.View`.
+        fun moduleRead(at: Int, nameId: Int): LoadEnvMatch? {
+            val get = HbcDecoder.decodeGetById(code, starts[at]) ?: return null
+            if (get.stringId != nameId || at == 0) return null
+            val load = HbcDecoder.decodeLoadFromEnvironment(code, starts[at - 1]) ?: return null
+            return load.takeIf { it.dstReg == get.objReg }
+        }
+        val jsxsAt = (style - 1 downTo 1).firstOrNull { moduleRead(it, jsxsId) != null }
+        requireNotNull(jsxsAt) { "fn#$index does not build its photo message with jsxs." }
+        val jsxs = moduleRead(jsxsAt, jsxsId)!!
+        val view = (jsxsAt + 1 until style).firstNotNullOfOrNull { moduleRead(it, viewId) }
+        requireNotNull(view) { "fn#$index does not build its photo message from a View." }
+        require(view.envReg == jsxs.envReg) { "fn#$index takes jsxs and View from different environments." }
+
+        // Forwards: children = [picture, bubble].
+        val arrayAt = (style + 1 until minOf(style + 6, starts.size)).firstOrNull { code[starts[it]] == OP_NEW_ARRAY }
+        requireNotNull(arrayAt) { "fn#$index does not put the picture and the bubble into an array." }
+        require(arrayAt + 2 < starts.size) { "fn#$index ends behind the array of its photo message." }
+        val array = code[starts[arrayAt] + 1].toInt() and 0xff
+        fun element(at: Int, slot: Int): Int {
+            val p = starts[at]
+            require(code[p] == OP_DEFINE_OWN_BY_INDEX && (code[p + 1].toInt() and 0xff) == array &&
+                (code[p + 3].toInt() and 0xff) == slot) {
+                "fn#$index does not fill the array of its photo message as expected."
+            }
+            return code[p + 2].toInt() and 0xff
+        }
+        val picture = element(arrayAt + 1, 0)
+        val bubble = element(arrayAt + 2, 1)
+        require(picture != bubble) { "fn#$index uses one register for the picture and the bubble." }
+
+        val insertOff = starts[jsxsAt]
+        require(!HbcDecoder.hasBranchIntoRange(code, insertOff, insertOff + 1)) {
+            "fn#$index jumps to the place where the bubble is hidden."
+        }
+        // Between the place and the array nothing may write the bubble's register again.
+        for (at in jsxsAt..arrayAt) {
+            val access = HbcOpcodes.instructionRegAccess(code, starts[at], code.size)
+            require(bubble !in access.writes) { "fn#$index writes the bubble again before it is placed." }
+        }
+        return BubbleSite(insertOff, bubble, jsxs.envReg, jsxs.slot, view.slot)
     }
 
     /**

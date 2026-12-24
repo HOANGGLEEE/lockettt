@@ -113,6 +113,41 @@ class ChatPhotoLinkPatchTest {
     }
 
     @Test
+    fun `a chat photo without a caption shows as the photo alone`() {
+        val root = generateSequence(File("").absoluteFile) { it.parentFile }
+            .first { File(it, "patches/src/main/kotlin/app/zaxor/patches/locket/share/ChatPhotoLinkPatch.kt").isFile }
+        val hermes = File(root, "patches/src/main/kotlin/app/zaxor/patches/locket/shared/hermes")
+        val rewriter = File(hermes, "ChatPhotoLinkRewriter.kt").readText()
+        val part = rewriter.substringAfter("private fun hideDefaultTextBubble(").substringBefore("private fun findBubbleSite(")
+        // Only the bubble whose text is exactly the published default text, so nothing changes while the feature
+        // is off, and a caption of the user's own is always shown.
+        assertTrue("asm.getProp(d, b, c, id(mutation.textKey))" in part)
+        assertTrue("asm.jStrictNotEqual(e, d, back)" in part)
+        assertTrue(part.indexOf("asm.jStrictNotEqual(e, d, back)") < part.indexOf("asm.call3(site.bubble, d, a, e, b)"))
+        // A reaction hangs on the bubble: with one, the bubble stays.
+        assertTrue("asm.getProp(d, d, c, id(\"reactions\"))" in part)
+        assertTrue("asm.jmpTrue(d, back)" in part)
+        // The bubble stays in the tree and is only not displayed.
+        assertTrue("asm.loadConstString(c, id(\"display\"))" in part)
+        assertTrue("asm.loadConstString(b, id(\"none\"))" in part)
+        assertTrue("asm.putByVal(b, c, site.bubble)" in part)
+        // The new code goes where no jump lands and where the bubble is not written again.
+        val site = rewriter.substringAfter("private fun findBubbleSite(")
+        assertTrue("HbcDecoder.hasBranchIntoRange(code, insertOff, insertOff + 1)" in site)
+        assertTrue("require(bubble !in access.writes)" in site)
+        assertTrue("hideDefaultTextBubble(doc, stringIds, mutation).sites" in rewriter)
+        val mutations = File(hermes, "HbcMutations.kt").readText()
+        assertTrue("add(stringIds.getValue(ChatPhotoLinkRewriter.PHOTO_MESSAGE_FUNCTION))" in mutations)
+        assertTrue("add(\"jsx\"); add(\"body\"); add(\"reactions\"); add(\"display\"); add(\"none\"); add(\"style\")" in mutations)
+        // The text of a photo message is the one newer Lockets use and hide.
+        assertEquals("Sent a Locket", constant(extensionSource("LocketChatPhotoLink"), "DEFAULT_TEXT"))
+        // The chat comes back as soon as Locket has taken the photo, the upload goes on behind it.
+        val button = extensionSource("LocketChatButton")
+        val again = button.substringAfter("case CHOOSE_AGAIN:").substringBefore("case LET_GO:")
+        assertTrue(again.indexOf("boolean accepted = leftAtSend(ownPicture, sendAsked);") in 0 until again.indexOf("shutterSeen(report);"))
+    }
+
+    @Test
     fun `the chat's own camera hands its photo over the way the photobooth does`() {
         val root = generateSequence(File("").absoluteFile) { it.parentFile }
             .first { File(it, "patches/src/main/kotlin/app/zaxor/patches/locket/share/ChatPhotoLinkPatch.kt").isFile }

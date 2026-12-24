@@ -102,9 +102,9 @@ final class LocketChatButton {
     static final long THREAD_MS = 2500L;
     static final long ARMED_MS = 1000L;
     /** While the shutter is to send, the review screen has to be noticed quickly. */
-    static final long QUICK_MS = 250L;
-    /** The review screen is up this long before send is pressed, so that the picture is in place. */
-    static final long REVIEW_MS = 350L;
+    static final long QUICK_MS = 120L;
+    /** The review screen is up this long before send is pressed, so that the picture is in place: two looks. */
+    static final long REVIEW_MS = 240L;
     /** Locket's camera page has to be up this long before its shutter is pressed for a staged photo. */
     static final long FIRE_SETTLE_MS = 600L;
     /** A press of Locket's shutter that did nothing is repeated after this long, so many times at most. */
@@ -312,6 +312,15 @@ final class LocketChatButton {
     }
 
     /**
+     * True when the chat can come back without waiting for the upload: the photo is one of the chat's own camera,
+     * send was pressed for it here, and Locket has put the selection back to everyone, which it does when it takes
+     * a photo for sending. Nobody else can have emptied the review screen, the camera's layer covers it.
+     */
+    static boolean leftAtSend(boolean ownPicture, boolean sendAsked) {
+        return ownPicture && sendAsked;
+    }
+
+    /**
      * True when a post for the armed friend is the photo that was just sent from the camera page: Locket puts the
      * selection back to everyone when a photo is sent, so the two come close together. An upload that took long
      * arrives when the camera page may be in use again for this chat; then nothing is ended.
@@ -483,9 +492,9 @@ final class LocketChatButton {
         sync();
     }
 
-    /** The photo for the chat has left: everyone again, and back to the chat. */
+    /** The photo for the chat has left, or Locket has taken it for sending: everyone again, and back to the chat. */
     private static void sent() {
-        LocketPatchesLogger.info(TAG, "The photo for the chat is posted: back to the chat");
+        LocketPatchesLogger.info(TAG, "The photo for the chat is on its way: back to the chat");
         release(true);
         LocketJsChannel.emit("navigate", CHAT_TAB, 0d);
     }
@@ -620,7 +629,15 @@ final class LocketChatButton {
                 shutter(report, armed, now);
                 break;
             case CHOOSE_AGAIN:
+                boolean accepted = leftAtSend(ownPicture, sendAsked);
                 shutterSeen(report);
+                if (accepted) {
+                    // Send was pressed here for the photo of the chat's own camera and Locket has taken it: the
+                    // chat comes back now, the upload goes on behind it, as with the camera of newer Lockets.
+                    LocketPatchesLogger.info(TAG, "Locket took the photo of the chat's own camera for sending");
+                    sent();
+                    break;
+                }
                 if (postedAt != 0L && now - postedAt <= POSTED_MS) {
                     sent();
                     break;

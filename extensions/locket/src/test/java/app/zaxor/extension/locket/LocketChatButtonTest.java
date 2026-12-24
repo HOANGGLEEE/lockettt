@@ -207,6 +207,19 @@ public class LocketChatButtonTest {
     }
 
     @Test
+    public void theChatComesBackOnceLocketHasTakenThePhotoOfItsOwnCamera() {
+        // Send was pressed here for the photo of the chat's own camera: no waiting for the upload.
+        assertTrue(LocketChatButton.leftAtSend(true, true));
+        // The photo is still on its way to the review screen, or send was not pressed for it yet.
+        assertFalse(LocketChatButton.leftAtSend(true, false));
+        // Locket's own camera: the user may have thrown the photo away, so only the post ends it.
+        assertFalse(LocketChatButton.leftAtSend(false, true));
+        assertFalse(LocketChatButton.leftAtSend(false, false));
+        assertEquals("two looks at the review screen before send is pressed",
+                2L * LocketChatButton.QUICK_MS, LocketChatButton.REVIEW_MS);
+    }
+
+    @Test
     public void nothingIsSentToAnybodyElse() {
         long up = LocketChatButton.REVIEW_MS;
         assertFalse(LocketChatButton.sendNow(true, true, false, "f", camera("send", false, "g"), up));

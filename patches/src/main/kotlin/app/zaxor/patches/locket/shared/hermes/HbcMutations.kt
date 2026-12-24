@@ -788,6 +788,7 @@ object HermesPatcher {
                     is HermesMutation.ChatPhotoLink -> {
                         add(stringIds.getValue("_createAndPostMoment"))
                         add(stringIds.getValue(""))
+                        add(stringIds.getValue(ChatPhotoLinkRewriter.PHOTO_MESSAGE_FUNCTION))
                     }
                     is HermesMutation.BulkSaveMoments -> {
                         add(stringIds.getValue("HistoryProvider"))
@@ -1512,6 +1513,11 @@ object HermesPatcher {
                     add("concat"); add("bind")
                     add("RNFBConfigModule"); add("__turboModuleProxy"); add("nativeModuleProxy"); add("getConstants")
                     add("NativeModules"); add("VolumeKeyModule"); add("addListener"); add("locket"); add(":")
+                    // The bubble of the default text under a photo in a direct chat.
+                    add(ChatPhotoLinkRewriter.PHOTO_MESSAGE_FUNCTION)
+                    ChatPhotoLinkRewriter.PHOTO_MESSAGE_ANCHORS.forEach { add(it) }
+                    add("jsx"); add("body"); add("reactions"); add("display"); add("none"); add("style")
+                    add("children")
                 }
                 is HermesMutation.LocalFriendMute -> {
                     add("isVisibleInHistory"); add("user"); add("group_id")
