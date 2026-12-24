@@ -144,4 +144,37 @@ public class LocketChatPhotoLinkTest {
         assertNull(LocketChatPhotoLink.md5Of(new java.util.HashMap<String, Object>()));
         LocketChatPhotoLink.resetForTests();
     }
+
+    @Test
+    public void aMarkedPostSaysWhereItGoesAsNewerLocketsDo() {
+        java.util.Map<String, Object> post = new java.util.HashMap<>();
+        post.put("recipients", java.util.Arrays.asList("friend-1"));
+        post.put("md5", "aabbccddeeff00112233445566778899");
+        java.util.Map<String, Object> request = new java.util.HashMap<>();
+        request.put("data", post);
+        java.util.Map<String, Object> marked = LocketChatPhotoLink.withToken(request, "0f1e2d3c-4b5a-4978-8a6b-");
+        assertNotNull(marked);
+        java.util.Map<?, ?> data = (java.util.Map<?, ?>) marked.get("data");
+        assertEquals("0f1e2d3c-4b5a-4978-8a6b-aabbccddeeff", data.get(LocketChatPhotoLink.POST_TOKEN_FIELD));
+        assertEquals(Boolean.FALSE, data.get("sent_to_all"));
+        assertEquals(Boolean.FALSE, data.get("sent_to_self_only"));
+        assertFalse("the request Locket made is left as it was", post.containsKey("sent_to_all"));
+        // What Locket itself says about where the post goes is not overwritten.
+        post.put("sent_to_self_only", Boolean.TRUE);
+        data = (java.util.Map<?, ?>) LocketChatPhotoLink.withToken(request, "0f1e2d3c-4b5a-4978-8a6b-").get("data");
+        assertEquals(Boolean.TRUE, data.get("sent_to_self_only"));
+    }
+
+    @Test
+    public void afterTwoRefusedPostsNoTokenIsAddedAnyMore() {
+        LocketChatPhotoLink.resetForTests();
+        assertFalse(LocketChatPhotoLink.tokensOff());
+        LocketChatPhotoLink.onPostRefused("{\"data\":{\"status\":400,\"errors\":[\"x\"]}}");
+        assertFalse(LocketChatPhotoLink.tokensOff());
+        LocketChatPhotoLink.onPostRefused("not json");
+        assertTrue(LocketChatPhotoLink.tokensOff());
+        LocketChatPhotoLink.resetForTests();
+        assertFalse(LocketChatPhotoLink.tokensOff());
+        assertEquals("postMomentV2", LocketChatPhotoLink.POST_FUNCTION);
+    }
 }

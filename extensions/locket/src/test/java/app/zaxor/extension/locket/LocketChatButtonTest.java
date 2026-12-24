@@ -231,6 +231,21 @@ public class LocketChatButtonTest {
     }
 
     @Test
+    public void aRefusedPhotoGoesOnceMoreAsAPlainLocket() {
+        String refusal = "PostMomentError: Moment couldn't be sent";
+        assertTrue(LocketChatButton.sendAgain(refusal, false, "{}", true));
+        // Only once, only with the request and the picture still there.
+        assertFalse(LocketChatButton.sendAgain(refusal, true, "{}", true));
+        assertFalse(LocketChatButton.sendAgain(refusal, false, null, true));
+        assertFalse(LocketChatButton.sendAgain(refusal, false, "{}", false));
+        // Any other failure may have happened after the post: nothing is sent twice then.
+        assertFalse(LocketChatButton.sendAgain("Error: network request failed", false, "{}", true));
+        assertFalse(LocketChatButton.sendAgain("", false, "{}", true));
+        assertFalse(LocketChatButton.sendAgain(null, false, "{}", true));
+        assertFalse(LocketChatButton.sendAgain("{\"thumbnailSize\":1}", false, "{}", true));
+    }
+
+    @Test
     public void aPictureForTheChatStaysBelowWhatTheStorageTakes() {
         // The storage refused photos of 1.5 MB and more on the user's phone; 1 MB went through.
         assertTrue(LocketChatButton.DIRECT_MAX_BYTES <= 950 * 1024);

@@ -53,6 +53,7 @@ public final class LocketBridgeDispatcher {
     /** Answer to the route question of the camera button in a direct chat. */
     public static final String TAG_ROUTE = "locket:" + LocketChatButton.CHANNEL + ":";
     public static final String TAG_UPLOAD = "locket:" + LocketChatButton.UPLOAD_CHANNEL + ":";
+    public static final String TAG_POST = "locket:" + LocketChatPhotoLink.POST_FUNCTION + ":";
     public static final String TAG_MOMENTS = "locket:moments:";
     public static final String TAG_CHAT = "locket:chat:";
     public static final String TAG_GROUP_UNREAD = "locket:unread:";
@@ -252,6 +253,10 @@ public final class LocketBridgeDispatcher {
         }
         if (raw.startsWith(TAG_UPLOAD)) {
             LocketChatButton.onUpload(raw.substring(TAG_UPLOAD.length()));
+            return true;
+        }
+        if (raw.startsWith(TAG_POST)) {
+            LocketChatPhotoLink.onPostRefused(raw.substring(TAG_POST.length()));
             return true;
         }
         if (raw.startsWith(TAG_MOMENTS)) {

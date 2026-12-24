@@ -103,6 +103,8 @@ final class LocketChatButton {
     static final String UPLOAD_CHANNEL = "uploadImages";
     /** The answer to that question when the function is there. */
     static final String UPLOAD_READY = "function";
+    /** The name of the error Locket throws when the server did not take a post. */
+    static final String POST_ERROR = "PostMomentError";
     /** Locket's storage refuses heavy pictures; a picture for the chat is written below this size. */
     static final int DIRECT_MAX_BYTES = 900 * 1024;
     static final int DIRECT_QUALITY = 92;
@@ -192,6 +194,9 @@ final class LocketChatButton {
     private static File directFile;
     private static long directAt;
     private static int directRun;
+    /** The request of the direct send under way, and whether it was sent a second time already. */
+    private static String directAsk;
+    private static boolean directAgain;
     private static long pressedAt;
     private static boolean pressedForShutter = true;
     private static String armedUid;
@@ -671,6 +676,8 @@ final class LocketChatButton {
             }
             directUid = uid;
             directFile = file;
+            directAsk = request;
+            directAgain = false;
             directAt = SystemClock.uptimeMillis();
             final int run = ++directRun;
             LocketPatchesLogger.info(TAG, "Photo of the chat's own camera handed to Locket's upload function: "
@@ -723,15 +730,31 @@ final class LocketChatButton {
                     return;
                 }
                 long took = SystemClock.uptimeMillis() - directAt;
+                if (sendAgain(text, directAgain, directAsk, directFile != null && directFile.isFile())
+                        && LocketJsChannel.emit(UPLOAD_CHANNEL, directAsk, 0d)) {
+                    // The server did not take the post. The same picture posted again goes without the message
+                    // token (LocketChatPhotoLink.firstPost), as a Locket for that friend: the photo is not lost.
+                    directAgain = true;
+                    LocketPatchesLogger.warn(TAG, "The post was refused after " + took + " ms (" + text
+                            + "): the photo goes once more, as a plain Locket");
+                    return;
+                }
                 File file = directFile;
+                boolean second = directAgain;
                 directUid = null;
                 directFile = null;
+                directAsk = null;
+                directAgain = false;
                 directRun++;
                 if (uploaded(text)) {
                     LocketPatchesLogger.info(TAG, "Locket uploaded and posted the photo of the chat's own camera in "
-                            + took + " ms");
+                            + took + " ms" + (second ? ", the second time and without the token" : ""));
                     if (file != null) {
                         file.delete();
+                    }
+                    if (second) {
+                        toast(LocketI18n.tr("Ảnh đã gửi như một Locket thường; máy chủ chưa nhận ảnh vào đoạn chat.",
+                                "The photo was sent as a normal Locket; the server did not take it into the chat."));
                     }
                     return;
                 }
@@ -745,6 +768,14 @@ final class LocketChatButton {
                         + (why.length() > 140 ? why.substring(0, 140) + "\u2026" : why));
             }
         });
+    }
+
+    /**
+     * True when a direct send that failed is to be tried once more: the post was refused (Locket's own error for
+     * that, so nothing was posted), it was not tried twice yet, and the request and the picture are still there.
+     */
+    static boolean sendAgain(String answer, boolean again, String request, boolean fileThere) {
+        return !again && request != null && fileThere && answer != null && answer.contains(POST_ERROR);
     }
 
     /** True when the answer is what {@code uploadImages} returns after the post: an object, as JSON. */

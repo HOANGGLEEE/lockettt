@@ -58,6 +58,10 @@ public final class LocketChatPhotoLink {
     static final String POST_FUNCTION = "postMomentV2";
     /** The field of the post that names the message which will point at it. */
     static final String POST_TOKEN_FIELD = "message_client_token";
+    /** What newer Lockets also put into every post: not to everyone, and not to oneself only. */
+    static final String[] POST_WHERE_FIELDS = {"sent_to_all", "sent_to_self_only"};
+    /** So many refused posts with a token in a row, and posts get no token any more until Locket starts again. */
+    static final int REFUSALS_BEFORE_OFF = 2;
     /** The JavaScript side takes this many characters of the photo's md5 for the end of the token. */
     static final int TOKEN_TAIL_LENGTH = 12;
     /** Bridge tag of the server's answer. */
@@ -106,6 +110,9 @@ public final class LocketChatPhotoLink {
             if (wrapper == null || nameOrUrl == null
                     || !(nameOrUrl.equals(POST_FUNCTION) || nameOrUrl.endsWith("/" + POST_FUNCTION))
                     || !LocketPatchesSettings.isActive(LocketPatchFeature.CHAT_PHOTO_LINK)) {
+                return wrapper;
+            }
+            if (refusals >= REFUSALS_BEFORE_OFF) {
                 return wrapper;
             }
             Method read = toHashMap;
@@ -176,6 +183,7 @@ public final class LocketChatPhotoLink {
         synchronized (MARKED) {
             MARKED.clear();
         }
+        refusals = 0;
     }
 
     /**
@@ -202,6 +210,13 @@ public final class LocketChatPhotoLink {
             markedPost.put(String.valueOf(entry.getKey()), entry.getValue());
         }
         markedPost.put(POST_TOKEN_FIELD, start + ((String) md5).substring(0, TOKEN_TAIL_LENGTH));
+        // Newer Lockets, from which the server takes a post with a token, always say where a post goes; this
+        // one leaves both out, and its post with a token was refused on the user's phone (2026-12-24).
+        for (String where : POST_WHERE_FIELDS) {
+            if (!markedPost.containsKey(where)) {
+                markedPost.put(where, Boolean.FALSE);
+            }
+        }
         Map<String, Object> marked = new HashMap<>();
         for (Map.Entry<?, ?> entry : request.entrySet()) {
             marked.put(String.valueOf(entry.getKey()), entry.getValue());
@@ -210,10 +225,29 @@ public final class LocketChatPhotoLink {
         return marked;
     }
 
+    /** Refused posts with a token in a row; a message that was taken sets it back. */
+    private static volatile int refusals;
+
+    /** The server's answer to a post for one friend that created no Locket, as JSON. */
+    static void onPostRefused(String answer) {
+        int count = ++refusals;
+        String problem = problemOf(answer);
+        LocketPatchesLogger.warn("ChatPhoto", "The server did not take the post (" + count + " in a row): "
+                + (problem != null ? problem : clip(String.valueOf(answer))));
+        if (count == REFUSALS_BEFORE_OFF) {
+            LocketPatchesLogger.warn("ChatPhoto", "Posts get no token any more until Locket starts again");
+        }
+    }
+
+    static boolean tokensOff() {
+        return refusals >= REFUSALS_BEFORE_OFF;
+    }
+
     /** Called with what the server answered, as JSON, or with the text of the error. */
     static void onAnswer(String answer) {
         String problem = problemOf(answer);
         if (problem == null) {
+            refusals = 0;
             LocketPatchesLogger.info("ChatPhoto", "The server took the message that points at the new photo");
             toast(LocketI18n.tr("Ảnh đã vào đoạn chat", "Photo added to the chat"));
         } else {

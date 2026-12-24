@@ -132,17 +132,19 @@ internal object ChatPhotoLinkRewriter {
         asm.jmpTrue(d, back)
         asm.bind(noRequest)
 
-        // 2. The new Locket in the answer: {data: {data: {canonical_uid, md5, group_id}}}.
+        // 2. The new Locket in the answer: {data: {data: {canonical_uid, md5, group_id}}}. An answer without one
+        //    is a refusal; it goes to the extension as it is (step 9).
+        val refused = asm.createLabel("chatPhotoRefused")
         asm.jmpFalse(site.response, back)
         asm.getProp(d, site.response, c, id("data"))
-        asm.jmpFalse(d, back)
+        asm.jmpFalse(d, refused)
         asm.getProp(d, d, c, id("data"))
-        asm.jmpFalse(d, back)
+        asm.jmpFalse(d, refused)
         asm.getProp(e, d, c, id("group_id"))
         asm.jmpTrue(e, back)
         asm.getProp(e, d, c, id("md5"))
         asm.getProp(d, d, c, id("canonical_uid"))
-        asm.jmpFalse(d, back) // d = id of the Locket
+        asm.jmpFalse(d, refused) // d = id of the Locket
         val haveTail = asm.createLabel("chatPhotoHaveTail")
         asm.jmpTrue(e, haveTail)
         asm.mov(e, d)
@@ -263,6 +265,31 @@ internal object ChatPhotoLinkRewriter {
         asm.getProp(e, a, c, id("setTimeout"))
         asm.jmpFalse(e, back)
         asm.call3(e, e, site.undefined, d, f)
+        asm.jmp(back)
+
+        // 9. The post to one friend came back without a new Locket: while the feature is on, the extension gets
+        //    "locket:postMomentV2:" + JSON.stringify(answer), the server's own words about a post with a token.
+        asm.bind(refused)
+        val refusedConfig = asm.createLabel("chatPhotoRefusedConfig")
+        RNFBConfigGuardRewriter.emitLoadConfigObject(
+            asm = asm, doc = doc, stringIds = stringIds, r0 = a, r1 = b, r2 = c, onLoaded = refusedConfig,
+            onMissing = back,
+        )
+        asm.bind(refusedConfig)
+        asm.getProp(f, b, c, id(mutation.textKey))
+        asm.jmpFalse(f, back)
+        asm.getGlobalObject(a)
+        asm.getProp(d, a, c, id("JSON"))
+        asm.jmpFalse(d, back)
+        asm.getProp(e, d, c, id("stringify"))
+        asm.jmpFalse(e, back)
+        asm.call2(g, e, d, site.response)
+        asm.jmpFalse(g, back)
+        asm.loadConstString(f, id("postMomentV2"))
+        Wave5Stage1Rewriter.emitVolumeBridgeTaggedPayload(
+            asm = asm, stringIds = stringIds, rTagStr = f, rPayloadStr = g, rMod = a, rTmp0 = b, rTmp1 = d,
+            rTmp2 = e,
+        )
 
         asm.bind(back)
         val end = asm.pc

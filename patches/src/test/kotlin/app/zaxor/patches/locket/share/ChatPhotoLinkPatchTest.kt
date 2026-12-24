@@ -146,6 +146,26 @@ class ChatPhotoLinkPatchTest {
     }
 
     @Test
+    fun `a post the server does not take is heard with the server's own words`() {
+        val root = generateSequence(File("").absoluteFile) { it.parentFile }
+            .first { File(it, "patches/src/main/kotlin/app/zaxor/patches/locket/share/ChatPhotoLinkPatch.kt").isFile }
+        val rewriter = File(root, "patches/src/main/kotlin/app/zaxor/patches/locket/shared/hermes/ChatPhotoLinkRewriter.kt").readText()
+        val post = rewriter.substringAfter("fun apply(").substringBefore("private class BubbleSite(")
+        // An answer without a new Locket goes to the report, a post to a group does not.
+        assertTrue("asm.jmpFalse(d, refused) // d = id of the Locket" in post)
+        assertTrue("asm.jmpTrue(e, back)" in post)
+        val report = post.substringAfter("asm.bind(refused)")
+        // Only while the feature is on, and with the name of the function as the tag.
+        assertTrue(report.indexOf("asm.getProp(f, b, c, id(mutation.textKey))") < report.indexOf("asm.call2(g, e, d, site.response)"))
+        assertTrue("asm.loadConstString(f, id(\"postMomentV2\"))" in report)
+        val dispatcher = extensionSource("LocketBridgeDispatcher")
+        assertTrue("LocketChatPhotoLink.onPostRefused(raw.substring(TAG_POST.length()));" in dispatcher)
+        val link = extensionSource("LocketChatPhotoLink")
+        assertTrue("static final String[] POST_WHERE_FIELDS = {\"sent_to_all\", \"sent_to_self_only\"};" in link)
+        assertTrue("if (refusals >= REFUSALS_BEFORE_OFF) {" in link)
+    }
+
+    @Test
     fun `a chat photo without a caption shows as the photo alone`() {
         val root = generateSequence(File("").absoluteFile) { it.parentFile }
             .first { File(it, "patches/src/main/kotlin/app/zaxor/patches/locket/share/ChatPhotoLinkPatch.kt").isFile }
