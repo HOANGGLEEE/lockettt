@@ -789,6 +789,8 @@ object HermesPatcher {
                         add(stringIds.getValue("_createAndPostMoment"))
                         add(stringIds.getValue(""))
                         add(stringIds.getValue(ChatPhotoLinkRewriter.PHOTO_MESSAGE_FUNCTION))
+                        // The command channel looks up the module of Locket's upload function by this name.
+                        add(stringIds.getValue(Wave5Stage1Rewriter.UPLOAD_COMMAND))
                     }
                     is HermesMutation.BulkSaveMoments -> {
                         add(stringIds.getValue("HistoryProvider"))
@@ -1513,6 +1515,9 @@ object HermesPatcher {
                     add("concat"); add("bind")
                     add("RNFBConfigModule"); add("__turboModuleProxy"); add("nativeModuleProxy"); add("getConstants")
                     add("NativeModules"); add("VolumeKeyModule"); add("addListener"); add("locket"); add(":")
+                    // The "uploadImages" command of the command channel: a picture file goes straight to
+                    // Locket's own upload function.
+                    add(Wave5Stage1Rewriter.UPLOAD_COMMAND); add("__r")
                     // The bubble of the default text under a photo in a direct chat.
                     add(ChatPhotoLinkRewriter.PHOTO_MESSAGE_FUNCTION)
                     ChatPhotoLinkRewriter.PHOTO_MESSAGE_ANCHORS.forEach { add(it) }

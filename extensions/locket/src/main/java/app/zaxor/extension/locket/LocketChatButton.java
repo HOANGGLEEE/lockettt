@@ -31,7 +31,11 @@ import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileOutputStream;
 import java.lang.ref.WeakReference;
+import java.security.MessageDigest;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.List;
@@ -92,6 +96,21 @@ final class LocketChatButton {
      */
     static final String[] CAMERA_ROUTES = {CAMERA_ROUTE, "Gallery", "History"};
     static final String CHAT_TAB = "ConversationStack";
+    /**
+     * The command that hands a picture file to Locket's own upload function ({@code uploadImages}), and the tag of
+     * what comes back. With an empty key it only asks whether the function can be reached.
+     */
+    static final String UPLOAD_CHANNEL = "uploadImages";
+    /** The answer to that question when the function is there. */
+    static final String UPLOAD_READY = "function";
+    /** Locket's storage refuses heavy pictures; a picture for the chat is written below this size. */
+    static final int DIRECT_MAX_BYTES = 900 * 1024;
+    static final int DIRECT_QUALITY = 92;
+    static final int DIRECT_MIN_QUALITY = 70;
+    /** A direct send with no word from Locket after this long is given up for the user to see. */
+    static final long DIRECT_WAIT_MS = 60000L;
+    /** Pictures of earlier direct sends are cleared from the cache after this long. */
+    static final long DIRECT_KEEP_MS = 24L * 60L * 60L * 1000L;
     /** Locket's own mark for "everyone" in the selection of the friends row. */
     static final String ALL_FRIENDS = "__ALL_FRIENDS__";
     /** What the round button under the viewfinder is: the shutter, or the send button of the review screen. */
@@ -165,6 +184,14 @@ final class LocketChatButton {
     private static String threadUid;
     /** The route Locket reported last, for the log: what the screens are called is only known from a phone. */
     private static String lastRoute;
+    /** Whether Locket's upload function answers: asked once when a direct chat is open. */
+    private static boolean directAsked;
+    private static boolean directReady;
+    /** The direct send that is under way: who it is for, its file, when it began. */
+    private static String directUid;
+    private static File directFile;
+    private static long directAt;
+    private static int directRun;
     private static long pressedAt;
     private static boolean pressedForShutter = true;
     private static String armedUid;
@@ -514,6 +541,9 @@ final class LocketChatButton {
             threadUid = seen;
             if (seen != null) {
                 LocketPatchesLogger.info(TAG, "A direct chat is open: button on its message bar");
+                if (!directAsked) {
+                    directAsked = LocketJsChannel.emit(UPLOAD_CHANNEL, "", 0d);
+                }
             }
         }
         if (pressedAt != 0L) {
@@ -574,6 +604,10 @@ final class LocketChatButton {
 
     /** The chat's own camera took a photo: it becomes Locket's next capture and goes the usual way from there. */
     private static void ownTaken(String uid, Bitmap square) {
+        if (sendDirect(uid, square)) {
+            square.recycle();
+            return;
+        }
         try {
             LocketTextStatusRenderer.stageNextCameraReview(square);
         } finally {
@@ -596,6 +630,173 @@ final class LocketChatButton {
                 }
             }
         }, OWN_MS);
+    }
+
+    // ------------------------------------------------------------------------------------------------------------
+    // The direct way: the photo goes to Locket's own upload function, no camera page and no review screen
+    // ------------------------------------------------------------------------------------------------------------
+
+    /**
+     * Hands the photo of the chat's own camera to Locket's upload function as a file, the way newer Lockets send a
+     * photo from a chat: the camera closes at once and the chat is still there, the upload goes on behind it.
+     * False when that is not possible; the photo then goes the long way over Locket's camera page.
+     */
+    private static boolean sendDirect(String uid, Bitmap square) {
+        if (!directReady || directUid != null || uid == null || square == null) {
+            return false;
+        }
+        Context context = LocketPatchesSettings.getAppContext();
+        if (context == null) {
+            return false;
+        }
+        File file = null;
+        try {
+            byte[] jpeg = jpegUnder(square, DIRECT_MAX_BYTES);
+            File dir = new File(context.getCacheDir(), "hl_chat");
+            if (!dir.isDirectory() && !dir.mkdirs()) {
+                return false;
+            }
+            clearOld(dir, System.currentTimeMillis());
+            file = new File(dir, "chat_" + System.currentTimeMillis() + ".jpg");
+            FileOutputStream out = new FileOutputStream(file);
+            try {
+                out.write(jpeg);
+            } finally {
+                out.close();
+            }
+            String request = directRequest(file.getAbsolutePath(), md5OfBase64(jpeg), uid);
+            if (!LocketJsChannel.emit(UPLOAD_CHANNEL, request, 0d)) {
+                file.delete();
+                return false;
+            }
+            directUid = uid;
+            directFile = file;
+            directAt = SystemClock.uptimeMillis();
+            final int run = ++directRun;
+            LocketPatchesLogger.info(TAG, "Photo of the chat's own camera handed to Locket's upload function: "
+                    + (jpeg.length / 1024) + " KB");
+            MAIN.postDelayed(new Runnable() {
+                @Override
+                public void run() {
+                    if (directUid != null && directRun == run) {
+                        LocketPatchesLogger.warn(TAG, "No word from Locket's upload function after "
+                                + (DIRECT_WAIT_MS / 1000L) + " s");
+                        directUid = null;
+                        toast(LocketI18n.tr("Chưa biết ảnh đã gửi được chưa, mạng có thể đang chậm.",
+                                "Not known yet whether the photo was sent, the network may be slow."));
+                    }
+                }
+            }, DIRECT_WAIT_MS);
+        } catch (Throwable t) {
+            LocketPatchesLogger.warn(TAG, "Direct send not started: " + t);
+            if (file != null) {
+                file.delete();
+            }
+            return false;
+        }
+        LocketChatCamera.close();
+        String name = nameOf(uid);
+        toast(name.isEmpty()
+                ? LocketI18n.tr("Đang gửi ảnh vào đoạn chat\u2026", "Sending the photo into the chat\u2026")
+                : LocketI18n.tr("Đang gửi ảnh cho " + name + "\u2026", "Sending the photo to " + name + "\u2026"));
+        sync();
+        return true;
+    }
+
+    /** What Locket's upload function answered: nothing (cannot be reached), "function", a result, or an error. */
+    static void onUpload(final String answer) {
+        MAIN.post(new Runnable() {
+            @Override
+            public void run() {
+                String text = answer == null ? "" : answer.trim();
+                if (UPLOAD_READY.equals(text)) {
+                    if (!directReady) {
+                        LocketPatchesLogger.info(TAG, "Locket's upload function can be reached: photos go the direct way");
+                    }
+                    directReady = true;
+                    return;
+                }
+                if (directUid == null) {
+                    if (text.isEmpty()) {
+                        LocketPatchesLogger.warn(TAG, "Locket's upload function cannot be reached: photos go over its camera page");
+                    }
+                    return;
+                }
+                long took = SystemClock.uptimeMillis() - directAt;
+                File file = directFile;
+                directUid = null;
+                directFile = null;
+                directRun++;
+                if (uploaded(text)) {
+                    LocketPatchesLogger.info(TAG, "Locket uploaded and posted the photo of the chat's own camera in "
+                            + took + " ms");
+                    if (file != null) {
+                        file.delete();
+                    }
+                    return;
+                }
+                String why = text.isEmpty() ? "Locket's upload function cannot be reached" : text;
+                LocketPatchesLogger.warn(TAG, "The photo of the chat's own camera was not sent after " + took
+                        + " ms: " + (why.length() > 300 ? why.substring(0, 300) + "..." : why));
+                if (text.isEmpty()) {
+                    directReady = false;
+                }
+                toast(LocketI18n.tr("Ảnh chưa gửi được: ", "The photo was not sent: ")
+                        + (why.length() > 140 ? why.substring(0, 140) + "\u2026" : why));
+            }
+        });
+    }
+
+    /** True when the answer is what {@code uploadImages} returns after the post: an object, as JSON. */
+    static boolean uploaded(String answer) {
+        return answer != null && answer.startsWith("{") && answer.endsWith("}");
+    }
+
+    /** The request for {@code uploadImages}: the file, Locket's checksum of it, and the one friend it is for. */
+    static String directRequest(String path, String md5, String uid) throws JSONException {
+        return new JSONObject()
+                .put("thumbnailUrl", "file://" + path)
+                .put("md5", md5)
+                .put("fileExtension", ".jpg")
+                .put("recipients", new JSONArray().put(uid))
+                .put("overlays", new JSONArray())
+                .toString();
+    }
+
+    /** Locket's checksum of a picture: the MD5 of the file's Base64 text, in hex. */
+    static String md5OfBase64(byte[] file) throws Exception {
+        byte[] text = java.util.Base64.getEncoder().encode(file);
+        byte[] sum = MessageDigest.getInstance("MD5").digest(text);
+        StringBuilder hex = new StringBuilder(sum.length * 2);
+        for (byte b : sum) {
+            hex.append(Character.forDigit((b >> 4) & 0xf, 16)).append(Character.forDigit(b & 0xf, 16));
+        }
+        return hex.toString();
+    }
+
+    /** The picture as a JPEG below [maxBytes] where the quality allows it: quality first, never the size. */
+    static byte[] jpegUnder(Bitmap picture, int maxBytes) {
+        int quality = DIRECT_QUALITY;
+        while (true) {
+            ByteArrayOutputStream out = new ByteArrayOutputStream(maxBytes);
+            picture.compress(Bitmap.CompressFormat.JPEG, quality, out);
+            if (out.size() <= maxBytes || quality <= DIRECT_MIN_QUALITY) {
+                return out.toByteArray();
+            }
+            quality = Math.max(DIRECT_MIN_QUALITY, quality - 6);
+        }
+    }
+
+    private static void clearOld(File dir, long now) {
+        File[] files = dir.listFiles();
+        if (files == null) {
+            return;
+        }
+        for (File old : files) {
+            if (now - old.lastModified() > DIRECT_KEEP_MS) {
+                old.delete();
+            }
+        }
     }
 
     /** The photo of the chat's own camera has not left in time: the layer goes and the user sees where it is. */

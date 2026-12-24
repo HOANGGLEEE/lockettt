@@ -4,6 +4,7 @@
 package app.zaxor.patches.locket.share
 
 import app.zaxor.patches.locket.shared.hermes.HermesMutation
+import app.zaxor.patches.locket.shared.hermes.Wave5Stage1Rewriter
 import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -110,6 +111,38 @@ class ChatPhotoLinkPatchTest {
         assertTrue("LocketChatButton.onChat(false);" in dispatcher)
         assertTrue("LocketChatButton.onRoute(raw.substring(TAG_ROUTE.length()));" in dispatcher)
         assertTrue("LocketChatButton.onPost(LocketChatButton.recipients((Map<?, ?>) raw));" in extensionSource("LocketChatPhotoLink"))
+    }
+
+    @Test
+    fun `the chat's own camera hands its photo straight to Locket's upload function`() {
+        val root = generateSequence(File("").absoluteFile) { it.parentFile }
+            .first { File(it, "patches/src/main/kotlin/app/zaxor/patches/locket/share/ChatPhotoLinkPatch.kt").isFile }
+        val hermes = File(root, "patches/src/main/kotlin/app/zaxor/patches/locket/shared/hermes")
+        val handler = File(hermes, "Wave5Stage1Rewriter.kt").readText()
+        val button = extensionSource("LocketChatButton")
+        assertEquals(constant(button, "UPLOAD_CHANNEL"), Wave5Stage1Rewriter.UPLOAD_COMMAND)
+        val block = handler.substringAfter("asm.bind(lblCheckUpload)").substringBefore("// 6. Extensible Stage 3+ fallback")
+        // The module is asked for by Metro's number, found in the bundle and not written down here.
+        assertTrue("metroModuleOf(doc, stringIds, UPLOAD_COMMAND)" in handler)
+        assertTrue("asm.loadConstInt(4, uploadModule)" in block)
+        // Nothing may throw inside the event handler: what is called is checked to be a function first.
+        assertTrue(block.indexOf("asm.jStrictNotEqual(4, 5, lblNoUpload)") < block.indexOf("asm.call2(3, 3, 12, 4)"))
+        assertTrue(block.indexOf("asm.getProp(14, 3, 2, uploadId)") < block.indexOf("asm.call2(6, 14, 12, 6)"))
+        // An empty key is only a question; the answer is the word "function".
+        assertTrue("asm.mov(13, 5) // only a question: \"function\"" in block)
+        assertEquals("function", constant(button, "UPLOAD_READY"))
+        // The outcome comes back whether the promise is kept or broken.
+        assertTrue("asm.call3(6, 3, 6, 10, 11) // .then(JSON.stringify, String)" in block)
+        val mutations = File(hermes, "HbcMutations.kt").readText()
+        assertTrue("add(Wave5Stage1Rewriter.UPLOAD_COMMAND); add(\"__r\")" in mutations)
+        val dispatcher = extensionSource("LocketBridgeDispatcher")
+        assertTrue("LocketChatButton.onUpload(raw.substring(TAG_UPLOAD.length()));" in dispatcher)
+        // The direct way is tried first and only when Locket said its function is there; else the long way.
+        val taken = button.substringAfter("private static void ownTaken(").substringBefore("private static boolean sendDirect(")
+        assertTrue(taken.indexOf("if (sendDirect(uid, square)) {") in 0 until taken.indexOf("stageNextCameraReview(square)"))
+        assertTrue("if (!directReady || directUid != null || uid == null || square == null) {" in button)
+        // A post that comes again goes without the token.
+        assertTrue("if (!firstPost(md5Of((Map<?, ?>) raw))) {" in extensionSource("LocketChatPhotoLink"))
     }
 
     @Test

@@ -122,6 +122,12 @@ public final class LocketChatPhotoLink {
             if (marked == null) {
                 return wrapper;
             }
+            if (!firstPost(md5Of((Map<?, ?>) raw))) {
+                // Locket posts a photo again when the first post failed. Whatever the reason was, the second one
+                // goes as Locket made it, so that a token the server does not take cannot hold a photo back.
+                LocketPatchesLogger.warn("ChatPhoto", "The same photo is posted again: this time without the token");
+                return wrapper;
+            }
             Method make = makeNativeMap;
             if (make == null) {
                 make = Class.forName("com.facebook.react.bridge.Arguments").getMethod("makeNativeMap", Map.class);
@@ -136,6 +142,39 @@ public final class LocketChatPhotoLink {
         } catch (Throwable t) {
             LocketPatchesLogger.warn("ChatPhoto", "Post left as it was: " + t);
             return wrapper;
+        }
+    }
+
+    /** The checksums of the posts that got a token, newest last; a few are enough to know a repeated post. */
+    private static final java.util.ArrayDeque<String> MARKED = new java.util.ArrayDeque<>();
+    static final int MARKED_KEPT = 12;
+
+    /** True the first time a post with this checksum asks for a token, false when it comes again. */
+    static boolean firstPost(String md5) {
+        if (md5 == null) {
+            return true;
+        }
+        synchronized (MARKED) {
+            if (MARKED.contains(md5)) {
+                return false;
+            }
+            MARKED.addLast(md5);
+            while (MARKED.size() > MARKED_KEPT) {
+                MARKED.removeFirst();
+            }
+            return true;
+        }
+    }
+
+    static String md5Of(Map<?, ?> request) {
+        Object data = request.get("data");
+        Object md5 = data instanceof Map ? ((Map<?, ?>) data).get("md5") : null;
+        return md5 instanceof String ? (String) md5 : null;
+    }
+
+    static void resetForTests() {
+        synchronized (MARKED) {
+            MARKED.clear();
         }
     }
 

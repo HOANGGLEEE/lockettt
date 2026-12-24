@@ -311,6 +311,14 @@ internal object Wave5Stage1Rewriter {
         val sendDisabledId = stringIds["isSendDisabled"]
         val modeId = stringIds["mode"]
         val sendWordId = stringIds["send"]
+        // Optional: only there when the ChatPhotoLink mutation asks for them.
+        val uploadId = stringIds[UPLOAD_COMMAND]
+        val metroRequireId = stringIds["__r"]
+        val thenId = stringIds["then"]
+        val concatId = stringIds["concat"]
+        val bindId = stringIds["bind"]
+        val stringCtorId = stringIds["String"]
+        val uploadModule = if (uploadId != null) metroModuleOf(doc, stringIds, UPLOAD_COMMAND) else null
 
         // Uses r0..r15 (16 locals) + Call3 (9 outgoing slots) = 25 <= 127.
         val newFrameSize = maxOf(orig.frameSize, 16 + CALL3_OUTGOING_SLOTS)
@@ -330,6 +338,7 @@ internal object Wave5Stage1Rewriter {
         val lblEmitChunked = asm.createLabel("cmdEmitChunked")
         val lblCheckSendLists = asm.createLabel("cmdCheckSendLists")
         val lblCheckRoute = asm.createLabel("cmdCheckRoute")
+        val lblCheckUpload = asm.createLabel("cmdCheckUpload")
         val lblFallbackCmds = asm.createLabel("cmdFallback")
         val lblRet = asm.createLabel("cmdHandlerRet")
 
@@ -556,7 +565,7 @@ internal object Wave5Stage1Rewriter {
             val lblReport = asm.createLabel("cmdRouteReport")
             val button = sendPressId != null && sendDisabledId != null && modeId != null && sendWordId != null
             asm.loadConstString(8, routeId) // also the bridge tag
-            asm.jStrictNotEqual(1, 8, lblFallbackCmds)
+            asm.jStrictNotEqual(1, 8, lblCheckUpload)
             if (button && sendListsId != null) {
                 asm.getProp(10, 0, 2, keyId) // r10 = the friend the photo is for, "" when this is only a question
                 asm.jmpFalse(10, lblReport)
@@ -644,6 +653,99 @@ internal object Wave5Stage1Rewriter {
             asm.getProp(5, 4, 6, stringifyId)
             asm.jmpFalse(5, lblRet)
             asm.call2(13, 5, 4, 13) // r13 = JSON.stringify(report)
+            emitVolumeBridgeTaggedPayload(
+                asm = asm,
+                stringIds = stringIds,
+                rTagStr = 8,
+                rPayloadStr = 13,
+                rMod = 2,
+                rTmp0 = 3,
+                rTmp1 = 4,
+                rTmp2 = 5,
+            )
+            asm.jmp(lblRet)
+        }
+
+        // 5e. { type: "uploadImages", key: "<json>" } -> __r(<module>).uploadImages(JSON.parse(key)): Locket's own
+        // function that uploads a picture file and posts it as a Locket ({thumbnailUrl: file, md5, fileExtension,
+        // recipients, overlays}). It is what Locket's upload queue calls in the end, without the queue: nothing is
+        // retried here. The module is asked for by the number Metro gave it. What comes of it goes back as
+        // "locket:uploadImages:" + JSON of the result, or the text of what was thrown. With an empty key it is
+        // only a question and the answer is "function" when the function can be reached; an empty answer means
+        // it cannot. Every step is checked, so nothing throws inside the event handler.
+        asm.bind(lblCheckUpload)
+        if (uploadId != null && metroRequireId != null && uploadModule != null && thenId != null &&
+            concatId != null && bindId != null && stringCtorId != null) {
+            val lblNoUpload = asm.createLabel("cmdUploadMissing")
+            val lblHaveKey = asm.createLabel("cmdUploadHaveKey")
+            val lblAnswer = asm.createLabel("cmdUploadAnswer")
+            asm.loadConstString(8, uploadId) // also the bridge tag
+            asm.jStrictNotEqual(1, 8, lblFallbackCmds)
+            asm.loadConstString(5, functionWordId)
+            asm.loadConstOp(OP_LOAD_CONST_UNDEFINED, 12)
+            asm.getGlobalObject(9)
+            asm.getProp(3, 9, 2, metroRequireId)
+            asm.typeOf(4, 3)
+            asm.jStrictNotEqual(4, 5, lblNoUpload)
+            asm.loadConstInt(4, uploadModule)
+            asm.call2(3, 3, 12, 4) // r3 = the module
+            asm.jmpFalse(3, lblNoUpload)
+            asm.getProp(14, 3, 2, uploadId) // r14 = uploadImages
+            asm.typeOf(4, 14)
+            asm.jStrictNotEqual(4, 5, lblNoUpload)
+            asm.getProp(6, 0, 2, keyId)
+            asm.jmpTrue(6, lblHaveKey)
+            asm.mov(13, 5) // only a question: "function"
+            asm.jmp(lblAnswer)
+
+            asm.bind(lblHaveKey)
+            asm.getProp(7, 9, 2, jsonId)
+            asm.jmpFalse(7, lblNoUpload)
+            asm.getProp(3, 7, 2, parseId)
+            asm.jmpFalse(3, lblNoUpload)
+            asm.getProp(10, 7, 2, stringifyId) // r10 = JSON.stringify
+            asm.jmpFalse(10, lblNoUpload)
+            asm.getProp(11, 9, 2, stringCtorId) // r11 = String
+            asm.jmpFalse(11, lblNoUpload)
+            asm.call2(6, 3, 7, 6) // r6 = the arguments
+            asm.jmpFalse(6, lblNoUpload)
+            asm.call2(6, 14, 12, 6) // r6 = uploadImages(arguments), a promise
+            asm.jmpFalse(6, lblNoUpload)
+            asm.getProp(3, 6, 2, thenId)
+            asm.typeOf(4, 3)
+            asm.jStrictNotEqual(4, 5, lblNoUpload)
+            asm.call3(6, 3, 6, 10, 11) // .then(JSON.stringify, String)
+            asm.jmpFalse(6, lblRet)
+            // .then("locket:uploadImages:".concat.bind(prefix))
+            asm.loadConstString(3, stringIds.getValue("locket"))
+            asm.loadConstString(4, stringIds.getValue(":"))
+            asm.add(3, 3, 4)
+            asm.add(3, 3, 8)
+            asm.add(3, 3, 4) // r3 = the prefix
+            asm.getProp(10, 3, 2, concatId)
+            asm.jmpFalse(10, lblRet)
+            asm.getProp(11, 10, 2, bindId)
+            asm.jmpFalse(11, lblRet)
+            asm.call2(10, 11, 10, 3)
+            asm.getProp(3, 6, 2, thenId)
+            asm.jmpFalse(3, lblRet)
+            asm.call2(6, 3, 6, 10)
+            asm.jmpFalse(6, lblRet)
+            // .then(module.addListener.bind(module))
+            emitLoadVolumeModule(asm, stringIds, rMod = 13, rTmp0 = 3, rTmp1 = 4, rTmp2 = 2, onMissing = lblRet)
+            asm.getProp(10, 13, 2, stringIds.getValue("addListener"))
+            asm.jmpFalse(10, lblRet)
+            asm.getProp(11, 10, 2, bindId)
+            asm.jmpFalse(11, lblRet)
+            asm.call2(10, 11, 10, 13)
+            asm.getProp(3, 6, 2, thenId)
+            asm.jmpFalse(3, lblRet)
+            asm.call2(6, 3, 6, 10)
+            asm.jmp(lblRet)
+
+            asm.bind(lblNoUpload)
+            asm.loadConstString(13, emptyStrId)
+            asm.bind(lblAnswer)
             emitVolumeBridgeTaggedPayload(
                 asm = asm,
                 stringIds = stringIds,
@@ -2213,6 +2315,86 @@ internal object Wave5Stage1Rewriter {
      * checking `globalThis.NativeModules`, `__turboModuleProxy`, and `nativeModuleProxy`.
      * Preserves [rTagStr] and [rPayloadStr] across the call.
      */
+    /** The command that hands a picture file to Locket's own upload function; also the name of that function. */
+    const val UPLOAD_COMMAND = "uploadImages"
+
+    /**
+     * The number under which Metro registered the module whose factory creates the function called [name]:
+     * the global function holds `__d(factory, number, dependencies)` for every module, and `__r(number)` gives the
+     * module's exports. `null` when the bundle does not look like that.
+     */
+    internal fun metroModuleOf(doc: HbcDocument, stringIds: Map<String, Int>, name: String): Int? {
+        val nameId = stringIds[name] ?: return null
+        val function = doc.functionsNamed(nameId).singleOrNull() ?: return null
+        var factory = -1
+        for (index in function.index - 1 downTo maxOf(1, function.index - 400)) {
+            val meta = doc.readFunctionMeta(index)
+            val code = doc.copySlice(meta.codeOffset, meta.codeSize)
+            if (function.index in collectCreateClosureTargets(code)) {
+                factory = index
+                break
+            }
+        }
+        if (factory < 0) return null
+        val global = doc.readFunctionMeta(0)
+        val code = doc.copySlice(global.codeOffset, global.codeSize)
+        var pos = 0
+        while (pos < code.size) {
+            val len = HbcOpcodes.stepInstruction(code, pos, code.size)
+            val closure = HbcDecoder.decodeCreateClosure(code, pos)
+            val next = pos + len
+            if (closure != null && closure.funcIdx == factory && next + 2 < code.size) {
+                return when (code[next]) {
+                    OP_LOAD_CONST_UINT8 -> code[next + 2].toInt() and 0xff
+                    OP_LOAD_CONST_INT -> if (next + 6 <= code.size) HbcOpcodes.readI32Le(code, next + 2) else null
+                    else -> null
+                }
+            }
+            pos += len
+        }
+        return null
+    }
+
+    /** Leaves `VolumeKeyModule` in [rMod], or goes to [onMissing]. */
+    private fun emitLoadVolumeModule(
+        asm: HbcAssembler,
+        stringIds: Map<String, Int>,
+        rMod: Int,
+        rTmp0: Int,
+        rTmp1: Int,
+        rTmp2: Int,
+        onMissing: HbcAssembler.Label,
+    ) {
+        val volModId = stringIds.getValue("VolumeKeyModule")
+        val lblTryTurbo = asm.createLabel("vmTryTurbo")
+        val lblTryLegacy = asm.createLabel("vmTryLegacy")
+        val lblHaveMod = asm.createLabel("vmHaveMod")
+        asm.getGlobalObject(rTmp0)
+        stringIds["NativeModules"]?.let {
+            asm.getProp(rTmp1, rTmp0, rTmp2, it)
+            asm.jmpFalse(rTmp1, lblTryTurbo)
+            asm.getProp(rMod, rTmp1, rTmp2, volModId)
+            asm.jmpTrue(rMod, lblHaveMod)
+        }
+        asm.bind(lblTryTurbo)
+        stringIds["__turboModuleProxy"]?.let {
+            asm.getProp(rTmp1, rTmp0, rTmp2, it)
+            asm.jmpFalse(rTmp1, lblTryLegacy)
+            asm.loadConstString(rTmp2, volModId)
+            asm.call2(rMod, rTmp1, rTmp0, rTmp2)
+            asm.jmpTrue(rMod, lblHaveMod)
+        }
+        asm.bind(lblTryLegacy)
+        stringIds["nativeModuleProxy"]?.let {
+            asm.getProp(rTmp1, rTmp0, rTmp2, it)
+            asm.jmpFalse(rTmp1, onMissing)
+            asm.getProp(rMod, rTmp1, rTmp2, volModId)
+            asm.jmpTrue(rMod, lblHaveMod)
+        }
+        asm.jmp(onMissing)
+        asm.bind(lblHaveMod)
+    }
+
     internal fun emitVolumeBridgeTaggedPayload(
         asm: HbcAssembler,
         stringIds: Map<String, Int>,

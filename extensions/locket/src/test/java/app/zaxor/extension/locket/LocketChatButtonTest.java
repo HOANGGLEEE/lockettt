@@ -207,6 +207,38 @@ public class LocketChatButtonTest {
     }
 
     @Test
+    public void aPhotoGoesStraightToLocketsUploadFunction() throws Exception {
+        // What uploadImages takes: the file, Locket's checksum of it, the extension, the one friend, no overlays.
+        org.json.JSONObject request = new org.json.JSONObject(
+                LocketChatButton.directRequest("/data/cache/hl_chat/chat_1.jpg", "0123abcd", "friend-1"));
+        assertEquals("file:///data/cache/hl_chat/chat_1.jpg", request.getString("thumbnailUrl"));
+        assertEquals("0123abcd", request.getString("md5"));
+        assertEquals(".jpg", request.getString("fileExtension"));
+        assertEquals(1, request.getJSONArray("recipients").length());
+        assertEquals("friend-1", request.getJSONArray("recipients").getString(0));
+        assertEquals(0, request.getJSONArray("overlays").length());
+        assertFalse("no caption, no group, no video", request.has("caption") || request.has("group_id")
+                || request.has("videoUri"));
+        // Locket's checksum is the MD5 of the file's Base64 text.
+        assertEquals("f4c0128178a6a21b7a3dd76729725d91", LocketChatButton.md5OfBase64("abc".getBytes("US-ASCII")));
+        // The answer: the function's result as JSON, or the text of what it threw, or nothing at all.
+        assertTrue(LocketChatButton.uploaded("{\"thumbnailSize\":761500,\"contentType\":\"image/jpeg\"}"));
+        assertFalse(LocketChatButton.uploaded("PostMomentError: refused"));
+        assertFalse(LocketChatButton.uploaded(""));
+        assertFalse(LocketChatButton.uploaded(null));
+        assertFalse(LocketChatButton.uploaded(LocketChatButton.UPLOAD_READY));
+        assertEquals("uploadImages", LocketChatButton.UPLOAD_CHANNEL);
+    }
+
+    @Test
+    public void aPictureForTheChatStaysBelowWhatTheStorageTakes() {
+        // The storage refused photos of 1.5 MB and more on the user's phone; 1 MB went through.
+        assertTrue(LocketChatButton.DIRECT_MAX_BYTES <= 950 * 1024);
+        assertTrue(LocketChatButton.DIRECT_MIN_QUALITY < LocketChatButton.DIRECT_QUALITY);
+        assertTrue(LocketChatButton.DIRECT_MIN_QUALITY >= 60);
+    }
+
+    @Test
     public void theCameraPageIsKnownByTheScreensInsideItsTab() {
         // The tab, and the two screens of the navigator inside it, which is what the phone reports.
         assertTrue(LocketChatButton.cameraRoute("Home", false));

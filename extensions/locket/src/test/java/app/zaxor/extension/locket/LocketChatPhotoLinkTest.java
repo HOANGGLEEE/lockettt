@@ -122,4 +122,26 @@ public class LocketChatPhotoLinkTest {
         org.junit.Assert.assertSame(other, LocketChatPhotoLink.rewriteCallable("postMomentV2", other));
         org.junit.Assert.assertSame(null, LocketChatPhotoLink.rewriteCallable("postMomentV2", null));
     }
+
+    @Test
+    public void aPhotoThatIsPostedAgainGoesWithoutTheToken() {
+        LocketChatPhotoLink.resetForTests();
+        assertTrue(LocketChatPhotoLink.firstPost("0123456789abcdef"));
+        // Locket's own retry of a post that failed: whatever the reason, the token is not tried twice.
+        assertFalse(LocketChatPhotoLink.firstPost("0123456789abcdef"));
+        assertTrue(LocketChatPhotoLink.firstPost("fedcba9876543210"));
+        assertTrue("a post without a checksum is not counted", LocketChatPhotoLink.firstPost(null));
+        assertTrue(LocketChatPhotoLink.firstPost(null));
+        for (int i = 0; i < LocketChatPhotoLink.MARKED_KEPT; i++) {
+            LocketChatPhotoLink.firstPost("photo-" + i);
+        }
+        assertTrue("only the last few are remembered", LocketChatPhotoLink.firstPost("0123456789abcdef"));
+        java.util.Map<String, Object> post = new java.util.HashMap<>();
+        post.put("md5", "abc");
+        java.util.Map<String, Object> request = new java.util.HashMap<>();
+        request.put("data", post);
+        assertEquals("abc", LocketChatPhotoLink.md5Of(request));
+        assertNull(LocketChatPhotoLink.md5Of(new java.util.HashMap<String, Object>()));
+        LocketChatPhotoLink.resetForTests();
+    }
 }
