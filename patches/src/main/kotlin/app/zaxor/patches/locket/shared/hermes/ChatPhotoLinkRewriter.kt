@@ -13,6 +13,7 @@ import app.zaxor.patches.locket.shared.hermes.HbcOpcodes.OP_LOAD_CONST_UNDEFINED
 import app.zaxor.patches.locket.shared.hermes.HbcOpcodes.OP_LOAD_FROM_ENVIRONMENT
 import app.zaxor.patches.locket.shared.hermes.HbcOpcodes.OP_NEW_ARRAY
 import app.zaxor.patches.locket.shared.hermes.HbcOpcodes.OP_RESUME_GENERATOR
+import app.zaxor.patches.locket.shared.hermes.HbcOpcodes.OP_RET
 import app.zaxor.patches.locket.shared.hermes.HbcOpcodes.OP_START_GENERATOR
 
 /**
@@ -42,16 +43,15 @@ internal object ChatPhotoLinkRewriter {
     private const val CALL3_OUTGOING_SLOTS = CALL_HEADER_SLOTS + 3
     private const val SCRATCH_REGISTERS = 7
     private const val TOKEN_TAIL_LENGTH = 12
-    private const val SEND_BUTTON_REGISTERS = 3
+    private const val QUEUE_REGISTERS = 2
     private const val BUBBLE_SCRATCH_REGISTERS = 5
 
     /** The component that draws a message of a direct chat that points at a Locket, and what marks it. */
     const val PHOTO_MESSAGE_FUNCTION = "ReplyMomentMessage"
     val PHOTO_MESSAGE_ANCHORS = listOf("replyMoment", "replyMomentImage", "jsxs", "View", "record", "item")
 
-    /** The global that holds the latest props of the capture and send button; also the name of its send handler. */
-    const val SEND_BUTTON_KEY = "onSendPress"
-    val SEND_BUTTON_ANCHORS = listOf("onSendPress", "isSendDisabled", "useImperativeHandle", "onCapture")
+    /** What marks the hook that owns Locket's upload queue. */
+    val QUEUE_ANCHORS = listOf("addToUploadQueue", "retryUpload", "cancelUpload")
 
     /** What the post function keeps in its registers at the place where the answer has arrived. */
     private class Site(
@@ -308,7 +308,7 @@ internal object ChatPhotoLinkRewriter {
             exceptionHandlerMap = inserted.origToNewPc,
         )
         return RelocationResult(
-            message.sites + keepSendButton(doc, stringIds, mutation).sites +
+            message.sites + keepUploadQueue(doc, stringIds, mutation).sites +
                 hideDefaultTextBubble(doc, stringIds, mutation).sites,
         )
     }
@@ -524,45 +524,65 @@ internal object ChatPhotoLinkRewriter {
     }
 
     /**
-     * The round button under the viewfinder takes the photo and, on the review screen, sends it: there its `mode`
-     * is "send" and `onSendPress` is the page's own send handler (Locket calls it without arguments from the tap
-     * gesture). Every render leaves the button's props on `globalThis["onSendPress"]`, so that the command channel
-     * can tell which of the two the button is, and press send for the camera button of a direct chat
-     * (`Wave5Stage1Rewriter`, command "route").
+     * `useUploadQueueManager()` returns `{addToUploadQueue, retryUpload, cancelUpload}`, the way into Locket's own
+     * upload queue; the send button of the camera page calls `addToUploadQueue`. Right before the hook returns,
+     * what it returns is left on `globalThis["useUploadQueueManager"]`, so the command channel can call the
+     * function of the latest render for the camera button of a direct chat (`Wave5Stage1Rewriter`, command
+     * "addToUploadQueue").
      */
-    private fun keepSendButton(
+    private fun keepUploadQueue(
         doc: HbcDocument,
         stringIds: Map<String, Int>,
         mutation: HermesMutation.ChatPhotoLink,
     ): RelocationResult {
-        val anchors = SEND_BUTTON_ANCHORS.map(stringIds::getValue)
-        val candidates = doc.functionsNamed(stringIds.getValue("")).filter {
-            it.paramCount == 3 && HbcDecoder.containsAllStringRefs(doc, it, anchors)
-        }
-        require(candidates.size == 1) { "Expected 1 capture and send button, found ${candidates.size}." }
-        val orig = candidates.single()
+        val orig = RNFBConfigGuardRewriter.findUniqueTarget(
+            doc = doc,
+            stringIds = stringIds,
+            functionName = Wave5Stage1Rewriter.QUEUE_HOOK,
+            requiredStrings = QUEUE_ANCHORS,
+        )
         require(!orig.overflowed && (orig.flags and FLAG_HAS_DEBUG_INFO) == 0) {
             "fn#${orig.index} uses unsupported header or debug flags."
         }
-        require(orig.frameSize >= SEND_BUTTON_REGISTERS) { "fn#${orig.index} has a frame of ${orig.frameSize}." }
         val origCode = doc.copySlice(orig.codeOffset, orig.codeSize)
+        // The hook has one way out, at its end: `return result`.
+        var last = 0
+        var returns = 0
+        var pos = 0
+        while (pos < origCode.size) {
+            last = pos
+            if (origCode[pos] == OP_RET) returns++
+            pos += HbcOpcodes.stepInstruction(origCode, pos, origCode.size)
+        }
+        require(origCode[last] == OP_RET && returns == 1) {
+            "fn#${orig.index} does not end with its only return ($returns returns)."
+        }
+        val result = origCode[last + 1].toInt() and 0xff
+        require(orig.frameSize >= QUEUE_REGISTERS + 1) { "fn#${orig.index} has a frame of ${orig.frameSize}." }
+        // Nothing is read after the return, so any two other registers will do.
+        val (a, b) = (0 until orig.frameSize).filter { it != result }.take(QUEUE_REGISTERS)
+
         val baseCache = maxOf(orig.highestReadCacheIndex, HbcDecoder.maxUsedReadCacheIndex(origCode)) + 1
-        val asm = HbcAssembler(doc, initialReadCacheIndex = baseCache, initialCapacity = origCode.size + 32)
-        // Nothing has been put into the registers yet, the function's own code fills them before it reads them.
-        asm.loadParam(0, 1) // props
-        asm.getGlobalObject(1)
-        asm.loadConstString(2, stringIds.getValue(SEND_BUTTON_KEY))
-        asm.putByVal(1, 2, 0)
-        val prefix = asm.pc
-        asm.emitRaw(origCode)
+        val block = HbcAssembler(doc, initialReadCacheIndex = baseCache, initialCapacity = 32)
+        block.getGlobalObject(a)
+        block.loadConstString(b, stringIds.getValue(Wave5Stage1Rewriter.QUEUE_HOOK))
+        block.putByVal(a, b, result)
+        // Both ends of the hook, the remembered result and the new one, jump to the return: they must pass here.
+        val inserted = HbcRelocator.insertAndAdjustJumpsWithMap(
+            origCode = origCode,
+            insertOff = last,
+            insertedBlock = block.finish(),
+            label = "${mutation.label}:uploadQueue",
+            redirectTargetsAtInsertOff = true,
+        )
         return HbcRelocator.relocateSmallFunction(
             doc = doc,
             orig = orig,
-            newCode = asm.finish(),
+            newCode = inserted.code,
             newFrameSize = orig.frameSize,
-            newHighestReadCacheIndex = maxOf(orig.highestReadCacheIndex, asm.highestReadCacheIndex),
-            siteLabel = "${mutation.label}:sendButton",
-            exceptionHandlerDelta = prefix,
+            newHighestReadCacheIndex = maxOf(orig.highestReadCacheIndex, block.highestReadCacheIndex),
+            siteLabel = "${mutation.label}:uploadQueue",
+            exceptionHandlerMap = inserted.origToNewPc,
         )
     }
 

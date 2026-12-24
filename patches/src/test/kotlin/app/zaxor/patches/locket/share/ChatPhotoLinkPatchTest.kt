@@ -3,6 +3,7 @@
 
 package app.zaxor.patches.locket.share
 
+import app.zaxor.patches.locket.shared.hermes.ChatPhotoLinkRewriter
 import app.zaxor.patches.locket.shared.hermes.HermesMutation
 import app.zaxor.patches.locket.shared.hermes.Wave5Stage1Rewriter
 import java.io.File
@@ -67,85 +68,6 @@ class ChatPhotoLinkPatchTest {
     }
 
     @Test
-    fun `a direct chat gets its camera button from the command channel`() {
-        val root = generateSequence(File("").absoluteFile) { it.parentFile }
-            .first { File(it, "patches/src/main/kotlin/app/zaxor/patches/locket/share/ChatPhotoLinkPatch.kt").isFile }
-        val hermes = File(root, "patches/src/main/kotlin/app/zaxor/patches/locket/shared/hermes")
-        val patch = File(root, "patches/src/main/kotlin/app/zaxor/patches/locket/share/ChatPhotoLinkPatch.kt").readText()
-        // Entering a chat, the answer to "route" and the setter of the friends row come from these.
-        for (needed in listOf("CommandChannel", "AppChatLock", "FriendDirectorySync", "SendLists()", "ChatPhotoLink()")) {
-            assertTrue("HermesMutation.$needed," in patch, needed)
-        }
-        val mutations = File(hermes, "HbcMutations.kt").readText()
-        // Two patches ask for the friends row's mutation now: it must still be applied once.
-        assertTrue("m is HermesMutation.SendLists ||" in mutations)
-        assertTrue("add(\"route\"); add(\"getCurrentRoute\"); add(\"params\"); add(\"name\"); add(\"uid\")" in mutations)
-        val handler = File(hermes, "Wave5Stage1Rewriter.kt").readText()
-        val branch = handler.substringAfter("// 5d. { type: \"route\", key }").substringBefore("// 6. Extensible Stage 3+ fallback")
-        // Only asked for by this feature, so that the branch is not there without it.
-        assertTrue("val currentRouteId = stringIds[\"getCurrentRoute\"]" in handler)
-        assertTrue("if (routeId != null && currentRouteId != null && paramsId != null && nameId != null)" in branch)
-        // The navigation has to be ready, and only strings and the list of ids go into the answer.
-        assertTrue("asm.getProp(3, 2, 4, isReadyId)" in branch)
-        assertEquals(4, Regex("asm\\.jStrictNotEqual\\(5, 6, ").findAll(branch).count())
-        // Send is pressed only for exactly one selected friend, the one that was asked for, while the round button
-        // is the send button and Locket allows sending.
-        val press = branch.substringBefore("asm.bind(lblReport)")
-        assertTrue("asm.loadConstInt(5, 1)" in press && "asm.jStrictNotEqual(4, 5, lblReport)" in press)
-        assertTrue("asm.jStrictNotEqual(4, 10, lblReport)" in press)
-        assertTrue("asm.loadConstString(5, sendWordId!!)" in press)
-        assertTrue("asm.jmpTrue(4, lblReport)" in press)
-        assertEquals(1, Regex("asm\\.call1\\(4, 4, 5\\)").findAll(press).count())
-        val rewriter = File(hermes, "ChatPhotoLinkRewriter.kt").readText()
-        assertTrue("const val SEND_BUTTON_KEY = \"onSendPress\"" in rewriter)
-        assertTrue("asm.putByVal(1, 2, 0)" in rewriter.substringAfter("private fun keepSendButton("))
-        assertTrue("add(\"\"); add(\"onSendPress\"); add(\"isSendDisabled\"); add(\"useImperativeHandle\"); add(\"onCapture\")" in mutations)
-        assertTrue("emitVolumeBridgeTaggedPayload(" in branch)
-        // The lists command hands on to it instead of ending the chain.
-        assertTrue("asm.jStrictNotEqual(1, 2, lblCheckRoute)" in handler)
-        val button = extensionSource("LocketChatButton")
-        assertEquals("route", constant(button, "CHANNEL"))
-        assertEquals("__ALL_FRIENDS__", constant(button, "ALL_FRIENDS"))
-        val dispatcher = extensionSource("LocketBridgeDispatcher")
-        assertTrue("LocketChatButton.onChat(true);" in dispatcher)
-        assertTrue("LocketChatButton.onChat(false);" in dispatcher)
-        assertTrue("LocketChatButton.onRoute(raw.substring(TAG_ROUTE.length()));" in dispatcher)
-        assertTrue("LocketChatButton.onPost(LocketChatButton.recipients((Map<?, ?>) raw));" in extensionSource("LocketChatPhotoLink"))
-    }
-
-    @Test
-    fun `the chat's own camera hands its photo straight to Locket's upload function`() {
-        val root = generateSequence(File("").absoluteFile) { it.parentFile }
-            .first { File(it, "patches/src/main/kotlin/app/zaxor/patches/locket/share/ChatPhotoLinkPatch.kt").isFile }
-        val hermes = File(root, "patches/src/main/kotlin/app/zaxor/patches/locket/shared/hermes")
-        val handler = File(hermes, "Wave5Stage1Rewriter.kt").readText()
-        val button = extensionSource("LocketChatButton")
-        assertEquals(constant(button, "UPLOAD_CHANNEL"), Wave5Stage1Rewriter.UPLOAD_COMMAND)
-        val block = handler.substringAfter("asm.bind(lblCheckUpload)").substringBefore("// 6. Extensible Stage 3+ fallback")
-        // The module is asked for by Metro's number, found in the bundle and not written down here.
-        assertTrue("metroModuleOf(doc, stringIds, UPLOAD_COMMAND)" in handler)
-        assertTrue("asm.loadConstInt(4, uploadModule)" in block)
-        // Nothing may throw inside the event handler: what is called is checked to be a function first.
-        assertTrue(block.indexOf("asm.jStrictNotEqual(4, 5, lblNoUpload)") < block.indexOf("asm.call2(3, 3, 12, 4)"))
-        assertTrue(block.indexOf("asm.getProp(14, 3, 2, uploadId)") < block.indexOf("asm.call2(6, 14, 12, 6)"))
-        // An empty key is only a question; the answer is the word "function".
-        assertTrue("asm.mov(13, 5) // only a question: \"function\"" in block)
-        assertEquals("function", constant(button, "UPLOAD_READY"))
-        // The outcome comes back whether the promise is kept or broken.
-        assertTrue("asm.call3(6, 3, 6, 10, 11) // .then(JSON.stringify, String)" in block)
-        val mutations = File(hermes, "HbcMutations.kt").readText()
-        assertTrue("add(Wave5Stage1Rewriter.UPLOAD_COMMAND); add(\"__r\")" in mutations)
-        val dispatcher = extensionSource("LocketBridgeDispatcher")
-        assertTrue("LocketChatButton.onUpload(raw.substring(TAG_UPLOAD.length()));" in dispatcher)
-        // The direct way is tried first and only when Locket said its function is there; else the long way.
-        val taken = button.substringAfter("private static void ownTaken(").substringBefore("private static boolean sendDirect(")
-        assertTrue(taken.indexOf("if (sendDirect(uid, square)) {") in 0 until taken.indexOf("stageNextCameraReview(square)"))
-        assertTrue("if (!directReady || directUid != null || uid == null || square == null) {" in button)
-        // A post that comes again goes without the token.
-        assertTrue("if (!firstPost(md5Of((Map<?, ?>) raw))) {" in extensionSource("LocketChatPhotoLink"))
-    }
-
-    @Test
     fun `a post the server does not take is heard with the server's own words`() {
         val root = generateSequence(File("").absoluteFile) { it.parentFile }
             .first { File(it, "patches/src/main/kotlin/app/zaxor/patches/locket/share/ChatPhotoLinkPatch.kt").isFile }
@@ -194,29 +116,74 @@ class ChatPhotoLinkPatchTest {
         assertTrue("add(\"jsx\"); add(\"body\"); add(\"reactions\"); add(\"display\"); add(\"none\"); add(\"style\")" in mutations)
         // The text of a photo message is the one newer Lockets use and hide.
         assertEquals("Sent a Locket", constant(extensionSource("LocketChatPhotoLink"), "DEFAULT_TEXT"))
-        // The chat comes back as soon as Locket has taken the photo, the upload goes on behind it.
-        val button = extensionSource("LocketChatButton")
-        val again = button.substringAfter("case CHOOSE_AGAIN:").substringBefore("case LET_GO:")
-        assertTrue(again.indexOf("boolean accepted = leftAtSend(ownPicture, sendAsked);") in 0 until again.indexOf("shutterSeen(report);"))
     }
 
     @Test
-    fun `the chat's own camera hands its photo over the way the photobooth does`() {
+    fun `a direct chat gets its camera button from the command channel`() {
         val root = generateSequence(File("").absoluteFile) { it.parentFile }
             .first { File(it, "patches/src/main/kotlin/app/zaxor/patches/locket/share/ChatPhotoLinkPatch.kt").isFile }
-        val patch = File(root, "patches/src/main/kotlin/app/zaxor/patches/locket/share/ChatPhotoLinkPatch.kt").readText()
-        // The staged photo is taken up by the photo pipeline, and Locket's shutter is pressed through the timer.
-        assertTrue("dependsOn(spoofFirebaseCertPatch, locketSettingsMenuPatch, liveCameraFiltersPatch, volumeZoomAndTimerPatch)" in patch)
+        val hermes = File(root, "patches/src/main/kotlin/app/zaxor/patches/locket/shared/hermes")
+        val handler = File(hermes, "Wave5Stage1Rewriter.kt").readText()
+        val route = handler.substringAfter("asm.bind(lblCheckRoute)").substringBefore("asm.bind(lblCheckUpload)")
+        // The route answer names the screen and the friend of a direct chat, nothing else, and presses nothing.
+        assertTrue("asm.putNewOwnById(13, 4, nameId)" in route)
+        assertTrue("asm.putNewOwnById(13, 4, uidId)" in route)
+        assertTrue("emitVolumeBridgeTaggedPayload(" in route)
+        assertTrue("onSendPress" !in handler)
         val button = extensionSource("LocketChatButton")
-        assertTrue("LocketTextStatusRenderer.stageNextCameraReview(square);" in button)
-        assertTrue("LocketJsChannel.emit(\"timer\", \"fire\", 0d)" in button)
-        // While the staged photo is still waiting, nothing on the review screen is sent.
-        val shutter = button.substringAfter("private static void shutter(").substringBefore("private static void shutterSeen(")
-        assertTrue(shutter.indexOf("if (staged) {") in 0 until shutter.indexOf("sendNow("))
+        assertEquals("route", constant(button, "CHANNEL"))
+        assertEquals("Conversation", constant(button, "DM_ROUTE"))
+        val dispatcher = extensionSource("LocketBridgeDispatcher")
+        assertTrue("LocketChatButton.onChat(true);" in dispatcher)
+        assertTrue("LocketChatButton.onChat(false);" in dispatcher)
+        assertTrue("LocketChatButton.onRoute(raw.substring(TAG_ROUTE.length()));" in dispatcher)
+        val patch = File(root, "patches/src/main/kotlin/app/zaxor/patches/locket/share/ChatPhotoLinkPatch.kt").readText()
+        assertTrue("HermesMutation.CommandChannel," in patch)
+        assertTrue("HermesMutation.AppChatLock," in patch)
+    }
+
+    @Test
+    fun `the shutter of the chat's own camera puts the photo into Locket's own upload queue`() {
+        val root = generateSequence(File("").absoluteFile) { it.parentFile }
+            .first { File(it, "patches/src/main/kotlin/app/zaxor/patches/locket/share/ChatPhotoLinkPatch.kt").isFile }
+        val hermes = File(root, "patches/src/main/kotlin/app/zaxor/patches/locket/shared/hermes")
+        val handler = File(hermes, "Wave5Stage1Rewriter.kt").readText()
+        val rewriter = File(hermes, "ChatPhotoLinkRewriter.kt").readText()
+        val button = extensionSource("LocketChatButton")
+        // The command, the function it calls and the hook that returns it carry Locket's own names.
+        assertEquals(constant(button, "QUEUE_CHANNEL"), Wave5Stage1Rewriter.QUEUE_COMMAND)
+        assertEquals("useUploadQueueManager", Wave5Stage1Rewriter.QUEUE_HOOK)
+        assertEquals(listOf("addToUploadQueue", "retryUpload", "cancelUpload"), ChatPhotoLinkRewriter.QUEUE_ANCHORS)
+        // The hook leaves what it returns on globalThis, on both of its ways to the return.
+        val keep = rewriter.substringAfter("private fun keepUploadQueue(").substringBefore("/** `_createAndPostMoment` wraps")
+        assertTrue("block.putByVal(a, b, result)" in keep)
+        assertTrue("redirectTargetsAtInsertOff = true" in keep)
+        assertTrue("origCode[last] == OP_RET && returns == 1" in keep)
+        assertTrue("keepUploadQueue(doc, stringIds, mutation).sites" in rewriter)
+        // The command takes the function from there and checks it before the call: nothing throws in the handler.
+        val block = handler.substringAfter("asm.bind(lblCheckUpload)").substringBefore("// 6. Extensible Stage 3+ fallback")
+        assertTrue("asm.loadConstString(2, queueHookId)" in block)
+        assertTrue(block.indexOf("asm.jStrictNotEqual(4, 5, lblNoQueue)") in 0 until block.indexOf("asm.call2(6, 14, 12, 6)"))
+        // What comes of it goes back, kept or broken.
+        assertTrue("asm.call3(6, 3, 6, 10, 11) // .then(JSON.stringify, String)" in block)
+        val dispatcher = extensionSource("LocketBridgeDispatcher")
+        assertTrue("LocketChatButton.onQueue(raw.substring(TAG_QUEUE.length()));" in dispatcher)
+        // The camera is a layer inside Locket's activity, and the chat is never left: no navigation, no staging.
         val camera = extensionSource("LocketChatCamera")
-        // A layer inside Locket's activity, not a screen of its own: Locket's JavaScript must keep running.
         assertTrue("root.addView(layer," in camera)
         assertTrue("extends Activity" !in camera)
-        assertTrue("static boolean hasLiveViewfinder()" in extensionSource("LocketGridDrawable"))
+        assertTrue("\"navigate\"" !in button)
+        assertTrue("stageNextCameraReview" !in button)
+        assertTrue("LocketChatCamera.close();" in button.substringAfter("public void onPicture(Bitmap square) {").substringBefore("public void onLibrary() {"))
+        // Nothing of the old way is left: no send button kept, no upload module looked up, no other patch needed.
+        assertTrue("keepSendButton" !in rewriter)
+        assertTrue("metroModuleOf" !in handler)
+        val patch = File(root, "patches/src/main/kotlin/app/zaxor/patches/locket/share/ChatPhotoLinkPatch.kt").readText()
+        assertTrue("dependsOn(spoofFirebaseCertPatch, locketSettingsMenuPatch)" in patch)
+        val mutations = File(hermes, "HbcMutations.kt").readText()
+        assertTrue("add(Wave5Stage1Rewriter.QUEUE_COMMAND); add(Wave5Stage1Rewriter.QUEUE_HOOK)" in mutations)
+        assertTrue("add(stringIds.getValue(Wave5Stage1Rewriter.QUEUE_HOOK))" in mutations)
+        // A post that comes again goes without the token.
+        assertTrue("if (!firstPost(md5Of((Map<?, ?>) raw))) {" in extensionSource("LocketChatPhotoLink"))
     }
 }

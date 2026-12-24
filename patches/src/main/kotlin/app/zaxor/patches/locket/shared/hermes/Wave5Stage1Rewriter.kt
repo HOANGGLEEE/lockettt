@@ -307,18 +307,13 @@ internal object Wave5Stage1Rewriter {
         val currentRouteId = stringIds["getCurrentRoute"]
         val paramsId = stringIds["params"]
         val nameId = stringIds["name"]
-        val sendPressId = stringIds["onSendPress"]
-        val sendDisabledId = stringIds["isSendDisabled"]
-        val modeId = stringIds["mode"]
-        val sendWordId = stringIds["send"]
         // Optional: only there when the ChatPhotoLink mutation asks for them.
-        val uploadId = stringIds[UPLOAD_COMMAND]
-        val metroRequireId = stringIds["__r"]
+        val queueId = stringIds[QUEUE_COMMAND]
+        val queueHookId = stringIds[QUEUE_HOOK]
         val thenId = stringIds["then"]
         val concatId = stringIds["concat"]
         val bindId = stringIds["bind"]
         val stringCtorId = stringIds["String"]
-        val uploadModule = if (uploadId != null) metroModuleOf(doc, stringIds, UPLOAD_COMMAND) else null
 
         // Uses r0..r15 (16 locals) + Call3 (9 outgoing slots) = 25 <= 127.
         val newFrameSize = maxOf(orig.frameSize, 16 + CALL3_OUTGOING_SLOTS)
@@ -550,56 +545,14 @@ internal object Wave5Stage1Rewriter {
             asm.jmp(lblRet)
         }
 
-        // 5d. { type: "route", key } -> "locket:route:" + JSON.stringify({ name, uid, selectedFriends, mode,
-        // isSendDisabled }): the name of the focused route, the friend of an open direct chat (`Conversation` is
-        // opened with `params.uid`), what the friends row under a new photo has selected, and whether the round
-        // button is the shutter ("capture") or the send button ("send"). Only strings, a list of ids and `true` go
-        // into the answer.
-        // With a friend's id as key it first presses send, the way the button's own tap does (`onSendPress()`), but
-        // only while the review screen is up with send allowed and exactly that friend selected.
+        // 5d. { type: "route" } -> "locket:route:" + JSON.stringify({ name, uid }): the name of the focused route
+        // and the friend of an open direct chat (`Conversation` is opened with `params.uid`). Only strings go into
+        // the answer.
         asm.bind(lblCheckRoute)
         if (routeId != null && currentRouteId != null && paramsId != null && nameId != null) {
             val lblNoUid = asm.createLabel("cmdRouteNoUid")
-            val lblNoSelection = asm.createLabel("cmdRouteNoSelection")
-            val lblNoMode = asm.createLabel("cmdRouteNoMode")
-            val lblReport = asm.createLabel("cmdRouteReport")
-            val button = sendPressId != null && sendDisabledId != null && modeId != null && sendWordId != null
             asm.loadConstString(8, routeId) // also the bridge tag
             asm.jStrictNotEqual(1, 8, lblCheckUpload)
-            if (button && sendListsId != null) {
-                asm.getProp(10, 0, 2, keyId) // r10 = the friend the photo is for, "" when this is only a question
-                asm.jmpFalse(10, lblReport)
-                asm.typeOf(2, 10)
-                asm.loadConstString(3, stringWordId)
-                asm.jStrictNotEqual(2, 3, lblReport)
-                asm.getGlobalObject(9)
-                asm.loadConstString(2, sendListsId)
-                asm.getByVal(3, 9, 2) // the latest props of the friends row
-                asm.jmpFalse(3, lblReport)
-                asm.getProp(3, 3, 2, sendListsId)
-                asm.jmpFalse(3, lblReport)
-                asm.getProp(4, 3, 2, lengthId)
-                asm.loadConstInt(5, 1)
-                asm.jStrictNotEqual(4, 5, lblReport)
-                asm.loadConstInt(5, 0)
-                asm.getByVal(4, 3, 5)
-                asm.jStrictNotEqual(4, 10, lblReport) // somebody else, or everyone: nothing is sent from here
-                asm.loadConstString(2, sendPressId!!)
-                asm.getByVal(3, 9, 2) // the latest props of the capture and send button
-                asm.jmpFalse(3, lblReport)
-                asm.getProp(4, 3, 2, modeId!!)
-                asm.loadConstString(5, sendWordId!!)
-                asm.jStrictNotEqual(4, 5, lblReport)
-                asm.getProp(4, 3, 2, sendDisabledId!!)
-                asm.jmpTrue(4, lblReport)
-                asm.getProp(4, 3, 2, sendPressId)
-                asm.typeOf(5, 4)
-                asm.loadConstString(6, functionWordId)
-                asm.jStrictNotEqual(5, 6, lblReport)
-                asm.loadConstOp(OP_LOAD_CONST_UNDEFINED, 5)
-                asm.call1(4, 4, 5) // onSendPress()
-            }
-            asm.bind(lblReport)
             asm.getEnvironment(2, 0) // MainNavigator component env
             asm.loadFromEnv(2, 2, slots.navRefEnvSlot) // navigationRef
             asm.jmpFalse(2, lblRet)
@@ -625,29 +578,6 @@ internal object Wave5Stage1Rewriter {
             asm.putNewOwnById(13, 4, uidId)
             asm.bind(lblNoUid)
             asm.getGlobalObject(9)
-            if (sendListsId != null) {
-                asm.loadConstString(5, sendListsId)
-                asm.getByVal(4, 9, 5) // the latest props of the friends row, kept by SendLists
-                asm.jmpFalse(4, lblNoSelection)
-                asm.getProp(4, 4, 5, sendListsId)
-                asm.jmpFalse(4, lblNoSelection)
-                asm.putNewOwnById(13, 4, sendListsId)
-            }
-            asm.bind(lblNoSelection)
-            if (button) {
-                asm.loadConstString(5, sendPressId!!)
-                asm.getByVal(10, 9, 5) // the latest props of the capture and send button
-                asm.jmpFalse(10, lblNoMode)
-                asm.getProp(4, 10, 5, modeId!!)
-                asm.typeOf(5, 4)
-                asm.jStrictNotEqual(5, 6, lblNoMode)
-                asm.putNewOwnById(13, 4, modeId)
-                asm.getProp(4, 10, 5, sendDisabledId!!)
-                asm.jmpFalse(4, lblNoMode)
-                asm.loadConstOp(OP_LOAD_CONST_TRUE, 4)
-                asm.putNewOwnById(13, 4, sendDisabledId)
-            }
-            asm.bind(lblNoMode)
             asm.getProp(4, 9, 5, jsonId)
             asm.jmpFalse(4, lblRet)
             asm.getProp(5, 4, 6, stringifyId)
@@ -666,57 +596,49 @@ internal object Wave5Stage1Rewriter {
             asm.jmp(lblRet)
         }
 
-        // 5e. { type: "uploadImages", key: "<json>" } -> __r(<module>).uploadImages(JSON.parse(key)): Locket's own
-        // function that uploads a picture file and posts it as a Locket ({thumbnailUrl: file, md5, fileExtension,
-        // recipients, overlays}). It is what Locket's upload queue calls in the end, without the queue: nothing is
-        // retried here. The module is asked for by the number Metro gave it. What comes of it goes back as
-        // "locket:uploadImages:" + JSON of the result, or the text of what was thrown. With an empty key it is
-        // only a question and the answer is "function" when the function can be reached; an empty answer means
-        // it cannot. Every step is checked, so nothing throws inside the event handler.
+        // 5e. { type: "addToUploadQueue", key: "<json>" } -> the function of that name which Locket's send button
+        // calls, with JSON.parse(key): {mediaToUpload: {uri, type, width, height}, recipients, caption, group_id,
+        // analyticsData}. `useUploadQueueManager` leaves what it returns on globalThis under its own name
+        // (ChatPhotoLinkRewriter.keepUploadQueue), so the function is the one of the latest render. It makes the
+        // upload picture, puts the photo into the history and the upload queue, and resolves to undefined. What
+        // comes of it goes back as "locket:addToUploadQueue:" + JSON of the result ("undefined" then), or the text
+        // of what was thrown; an empty answer means the function is not there. Every step is checked before it is
+        // called, so nothing throws inside the event handler.
         asm.bind(lblCheckUpload)
-        if (uploadId != null && metroRequireId != null && uploadModule != null && thenId != null &&
-            concatId != null && bindId != null && stringCtorId != null) {
-            val lblNoUpload = asm.createLabel("cmdUploadMissing")
-            val lblHaveKey = asm.createLabel("cmdUploadHaveKey")
-            val lblAnswer = asm.createLabel("cmdUploadAnswer")
-            asm.loadConstString(8, uploadId) // also the bridge tag
+        if (queueId != null && queueHookId != null && thenId != null && concatId != null && bindId != null &&
+            stringCtorId != null) {
+            val lblNoQueue = asm.createLabel("cmdQueueMissing")
+            asm.loadConstString(8, queueId) // also the bridge tag
             asm.jStrictNotEqual(1, 8, lblFallbackCmds)
             asm.loadConstString(5, functionWordId)
             asm.loadConstOp(OP_LOAD_CONST_UNDEFINED, 12)
             asm.getGlobalObject(9)
-            asm.getProp(3, 9, 2, metroRequireId)
-            asm.typeOf(4, 3)
-            asm.jStrictNotEqual(4, 5, lblNoUpload)
-            asm.loadConstInt(4, uploadModule)
-            asm.call2(3, 3, 12, 4) // r3 = the module
-            asm.jmpFalse(3, lblNoUpload)
-            asm.getProp(14, 3, 2, uploadId) // r14 = uploadImages
+            asm.loadConstString(2, queueHookId)
+            asm.getByVal(3, 9, 2) // what useUploadQueueManager returned last
+            asm.jmpFalse(3, lblNoQueue)
+            asm.getProp(14, 3, 2, queueId) // r14 = addToUploadQueue
             asm.typeOf(4, 14)
-            asm.jStrictNotEqual(4, 5, lblNoUpload)
+            asm.jStrictNotEqual(4, 5, lblNoQueue)
             asm.getProp(6, 0, 2, keyId)
-            asm.jmpTrue(6, lblHaveKey)
-            asm.mov(13, 5) // only a question: "function"
-            asm.jmp(lblAnswer)
-
-            asm.bind(lblHaveKey)
+            asm.jmpFalse(6, lblNoQueue)
             asm.getProp(7, 9, 2, jsonId)
-            asm.jmpFalse(7, lblNoUpload)
+            asm.jmpFalse(7, lblNoQueue)
             asm.getProp(3, 7, 2, parseId)
-            asm.jmpFalse(3, lblNoUpload)
+            asm.jmpFalse(3, lblNoQueue)
             asm.getProp(10, 7, 2, stringifyId) // r10 = JSON.stringify
-            asm.jmpFalse(10, lblNoUpload)
+            asm.jmpFalse(10, lblNoQueue)
             asm.getProp(11, 9, 2, stringCtorId) // r11 = String
-            asm.jmpFalse(11, lblNoUpload)
-            asm.call2(6, 3, 7, 6) // r6 = the arguments
-            asm.jmpFalse(6, lblNoUpload)
-            asm.call2(6, 14, 12, 6) // r6 = uploadImages(arguments), a promise
-            asm.jmpFalse(6, lblNoUpload)
+            asm.jmpFalse(11, lblNoQueue)
+            asm.call2(6, 3, 7, 6) // r6 = the request
+            asm.jmpFalse(6, lblNoQueue)
+            asm.call2(6, 14, 12, 6) // r6 = addToUploadQueue(request), a promise
+            asm.jmpFalse(6, lblNoQueue)
             asm.getProp(3, 6, 2, thenId)
             asm.typeOf(4, 3)
-            asm.jStrictNotEqual(4, 5, lblNoUpload)
+            asm.jStrictNotEqual(4, 5, lblNoQueue)
             asm.call3(6, 3, 6, 10, 11) // .then(JSON.stringify, String)
             asm.jmpFalse(6, lblRet)
-            // .then("locket:uploadImages:".concat.bind(prefix))
+            // .then("locket:addToUploadQueue:".concat.bind(prefix))
             asm.loadConstString(3, stringIds.getValue("locket"))
             asm.loadConstString(4, stringIds.getValue(":"))
             asm.add(3, 3, 4)
@@ -743,9 +665,8 @@ internal object Wave5Stage1Rewriter {
             asm.call2(6, 3, 6, 10)
             asm.jmp(lblRet)
 
-            asm.bind(lblNoUpload)
+            asm.bind(lblNoQueue)
             asm.loadConstString(13, emptyStrId)
-            asm.bind(lblAnswer)
             emitVolumeBridgeTaggedPayload(
                 asm = asm,
                 stringIds = stringIds,
@@ -2315,45 +2236,11 @@ internal object Wave5Stage1Rewriter {
      * checking `globalThis.NativeModules`, `__turboModuleProxy`, and `nativeModuleProxy`.
      * Preserves [rTagStr] and [rPayloadStr] across the call.
      */
-    /** The command that hands a picture file to Locket's own upload function; also the name of that function. */
-    const val UPLOAD_COMMAND = "uploadImages"
+    /** The command that hands a photo to Locket's own upload queue; also the name of the function it calls. */
+    const val QUEUE_COMMAND = "addToUploadQueue"
 
-    /**
-     * The number under which Metro registered the module whose factory creates the function called [name]:
-     * the global function holds `__d(factory, number, dependencies)` for every module, and `__r(number)` gives the
-     * module's exports. `null` when the bundle does not look like that.
-     */
-    internal fun metroModuleOf(doc: HbcDocument, stringIds: Map<String, Int>, name: String): Int? {
-        val nameId = stringIds[name] ?: return null
-        val function = doc.functionsNamed(nameId).singleOrNull() ?: return null
-        var factory = -1
-        for (index in function.index - 1 downTo maxOf(1, function.index - 400)) {
-            val meta = doc.readFunctionMeta(index)
-            val code = doc.copySlice(meta.codeOffset, meta.codeSize)
-            if (function.index in collectCreateClosureTargets(code)) {
-                factory = index
-                break
-            }
-        }
-        if (factory < 0) return null
-        val global = doc.readFunctionMeta(0)
-        val code = doc.copySlice(global.codeOffset, global.codeSize)
-        var pos = 0
-        while (pos < code.size) {
-            val len = HbcOpcodes.stepInstruction(code, pos, code.size)
-            val closure = HbcDecoder.decodeCreateClosure(code, pos)
-            val next = pos + len
-            if (closure != null && closure.funcIdx == factory && next + 2 < code.size) {
-                return when (code[next]) {
-                    OP_LOAD_CONST_UINT8 -> code[next + 2].toInt() and 0xff
-                    OP_LOAD_CONST_INT -> if (next + 6 <= code.size) HbcOpcodes.readI32Le(code, next + 2) else null
-                    else -> null
-                }
-            }
-            pos += len
-        }
-        return null
-    }
+    /** The hook that returns that function, and the global its latest result is kept under. */
+    const val QUEUE_HOOK = "useUploadQueueManager"
 
     /** Leaves `VolumeKeyModule` in [rMod], or goes to [onMissing]. */
     private fun emitLoadVolumeModule(

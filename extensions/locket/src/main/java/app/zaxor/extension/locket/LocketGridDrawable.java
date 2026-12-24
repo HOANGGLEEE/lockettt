@@ -2134,20 +2134,6 @@ public final class LocketGridDrawable extends Drawable {
         return frontViewfinder() != null;
     }
 
-    /** {@code true} while most of a viewfinder is on the screen, whatever lies over it. */
-    static boolean hasLiveViewfinder() {
-        synchronized (LOCK) {
-            Rect visible = new Rect();
-            for (View v : ATTACHED.keySet()) {
-                if (v != null && isViewLive(v) && v.getGlobalVisibleRect(visible)
-                        && visible.width() * 2 >= v.getWidth() && visible.height() * 2 >= v.getHeight()) {
-                    return true;
-                }
-            }
-        }
-        return false;
-    }
-
     /** The viewfinder that is mostly on the screen with nothing over its middle, or {@code null}. */
     static View frontViewfinder() {
         synchronized (LOCK) {

@@ -68,11 +68,14 @@ final class LocketChatCamera {
 
     /** Told what happened; always on the main thread. */
     interface Owner {
-        /** A photo was taken. The camera is closed, the layer stays until {@link #close()}. */
+        /** A photo was taken. The camera is closed; the owner takes the layer away with {@link #close()}. */
         void onPicture(Bitmap square);
 
-        /** The user asked for Locket's own camera page, or this camera could not be used. The layer is gone. */
-        void onLocketCamera(boolean failed);
+        /** The user wants a picture from the library instead. The layer is gone. */
+        void onLibrary();
+
+        /** The camera could not be used. The layer is gone. */
+        void onFailed();
 
         /** The user closed the camera without a photo. The layer is gone. */
         void onClosed();
@@ -211,11 +214,6 @@ final class LocketChatCamera {
         return current != null;
     }
 
-    /** True once a photo was taken and the layer only waits for it to be sent. */
-    static boolean hasPicture() {
-        return current != null && current.taken;
-    }
-
     static boolean mayUse(Activity activity) {
         try {
             return activity != null
@@ -254,23 +252,6 @@ final class LocketChatCamera {
         camera.startThread();
         LocketPatchesLogger.info(TAG, "The chat's own camera is open");
         return true;
-    }
-
-    /** After a photo: the controls go, the photo and this line of text stay until {@link #close()}. */
-    static void showSending(String text) {
-        LocketChatCamera camera = current;
-        if (camera == null) {
-            return;
-        }
-        for (View view : new View[] {camera.shutter, camera.library, camera.turn}) {
-            if (view != null) {
-                view.setVisibility(View.INVISIBLE);
-            }
-        }
-        if (camera.note != null) {
-            camera.note.setText(text);
-            camera.note.setTextColor(Color.WHITE);
-        }
     }
 
     /** Takes the layer away and lets go of the camera. Nobody is told. */
@@ -464,8 +445,7 @@ final class LocketChatCamera {
         });
 
         library = iconButton(LocketGlyph.PICTURE, 14);
-        library.setContentDescription(LocketI18n.tr("Camera của Locket: thư viện, quay video",
-                "Locket's camera: library, video"));
+        library.setContentDescription(LocketI18n.tr("Chọn ảnh từ thư viện", "Choose a picture from the library"));
         FrameLayout.LayoutParams libraryParams = new FrameLayout.LayoutParams(dp(52), dp(52));
         libraryParams.gravity = Gravity.START | Gravity.TOP;
         libraryParams.leftMargin = dp(48);
@@ -478,7 +458,7 @@ final class LocketChatCamera {
                     return;
                 }
                 close();
-                owner.onLocketCamera(false);
+                owner.onLibrary();
             }
         });
 
@@ -775,7 +755,7 @@ final class LocketChatCamera {
                 }
                 LocketPatchesLogger.warn(TAG, "The chat's own camera gave up: " + why);
                 close();
-                owner.onLocketCamera(true);
+                owner.onFailed();
             }
         });
     }

@@ -787,10 +787,9 @@ object HermesPatcher {
                     }
                     is HermesMutation.ChatPhotoLink -> {
                         add(stringIds.getValue("_createAndPostMoment"))
-                        add(stringIds.getValue(""))
                         add(stringIds.getValue(ChatPhotoLinkRewriter.PHOTO_MESSAGE_FUNCTION))
-                        // The command channel looks up the module of Locket's upload function by this name.
-                        add(stringIds.getValue(Wave5Stage1Rewriter.UPLOAD_COMMAND))
+                        // The hook that owns Locket's upload queue keeps what it returns.
+                        add(stringIds.getValue(Wave5Stage1Rewriter.QUEUE_HOOK))
                     }
                     is HermesMutation.BulkSaveMoments -> {
                         add(stringIds.getValue("HistoryProvider"))
@@ -1508,16 +1507,14 @@ object HermesPatcher {
                     add("slice"); add("msg"); add("receiver_uid"); add("moment_uid"); add("client_token")
                     // The "route" command of the command channel, for the camera button in a direct chat.
                     add("route"); add("getCurrentRoute"); add("params"); add("name"); add("uid")
-                    // The capture and send button: its props are kept, and "route" can press send.
-                    add(""); add("onSendPress"); add("isSendDisabled"); add("useImperativeHandle"); add("onCapture")
-                    add("mode"); add("send")
                     add("sendChatMessageV2"); add("JSON"); add("stringify"); add("String"); add("then")
                     add("concat"); add("bind")
                     add("RNFBConfigModule"); add("__turboModuleProxy"); add("nativeModuleProxy"); add("getConstants")
                     add("NativeModules"); add("VolumeKeyModule"); add("addListener"); add("locket"); add(":")
-                    // The "uploadImages" command of the command channel: a picture file goes straight to
-                    // Locket's own upload function.
-                    add(Wave5Stage1Rewriter.UPLOAD_COMMAND); add("__r")
+                    // The "addToUploadQueue" command of the command channel: a photo goes into Locket's own
+                    // upload queue, through the function its hook returns.
+                    add(Wave5Stage1Rewriter.QUEUE_COMMAND); add(Wave5Stage1Rewriter.QUEUE_HOOK)
+                    ChatPhotoLinkRewriter.QUEUE_ANCHORS.forEach { add(it) }
                     // The bubble of the default text under a photo in a direct chat.
                     add(ChatPhotoLinkRewriter.PHOTO_MESSAGE_FUNCTION)
                     ChatPhotoLinkRewriter.PHOTO_MESSAGE_ANCHORS.forEach { add(it) }

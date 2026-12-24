@@ -12,8 +12,6 @@ import app.zaxor.patches.locket.settings.locketSettingsMenuPatch
 import app.zaxor.patches.locket.shared.Constants.CATEGORY_FEED_PRIVACY
 import app.zaxor.patches.locket.shared.Constants.COMPATIBILITY_LOCKET
 import app.zaxor.patches.locket.shared.PatchFeatureId
-import app.zaxor.patches.locket.camera.liveCameraFiltersPatch
-import app.zaxor.patches.locket.camera.volumeZoomAndTimerPatch
 import app.zaxor.patches.locket.shared.hermes.HermesMutation
 import app.zaxor.patches.locket.shared.localRegisterCount
 import app.zaxor.patches.locket.shared.markFeatureAppliedInMainApplication
@@ -61,34 +59,34 @@ private val chatPhotoCallableFromUrlFingerprint = Fingerprint(
  * user's phone since 2026-12-23). Versions 1.65.47 and 1.65.48 sent the message without the token in the post, and
  * the server refused it. `LocketChatPhotoLink` publishes the text, the token start and the wait, and shows what
  * the server answered.
- * 3. HBC (command channel, see `Wave5Stage1Rewriter`): the command "route" answers with the focused route, the
- *    friend of an open direct chat and the selection of the friends row. `LocketChatButton` draws a camera button
- *    on the chat's message bar from it; a press chooses that friend for the next photo and shows Locket's camera.
- * 4. HBC (the capture and send button, see `ChatPhotoLinkRewriter.keepSendButton`): its props are kept, the answer
- *    to "route" says whether it is the shutter or the send button, and "route" with the friend's id presses send
- *    for a photo on the review screen. That makes the shutter send, as on the 2.6.2 line.
- * 5. Extension (`LocketChatCamera`): the button opens the mod's own camera as a layer over the chat. Its photo is
- *    staged as Locket's next capture (`LocketTextStatusRenderer.stageNextCameraReview`, taken up by the photo
- *    pipeline of the camera filters patch), Locket's shutter is pressed for it through the timer patch's "fire",
- *    and step 4 sends it. Locket's own review screen stays hidden under the layer. The chat comes back as soon as
- *    Locket has taken the photo for sending; the upload goes on behind it.
- * 6. HBC (`ChatPhotoLinkRewriter.hideDefaultTextBubble`): in a direct chat a message that points at a Locket is
+ * 3. The camera button of a direct chat, built as on the 2.6.2 line: `AppChatLock` says when a chat is entered and
+ *    left, the command "route" of the command channel (`Wave5Stage1Rewriter`) answers with the focused route and
+ *    the friend of an open direct chat, and `LocketChatButton` draws a camera button on the chat's message bar. A
+ *    press opens the mod's own camera (`LocketChatCamera`) as a layer over the chat; its shutter, or a picture
+ *    chosen from the library, sends to that friend at once. The chat is never left.
+ * 4. HBC (`ChatPhotoLinkRewriter.keepUploadQueue` and the command "addToUploadQueue"): the photo is handed, as a
+ *    file, to the function Locket's own send button calls. `useUploadQueueManager` leaves what it returns on
+ *    `globalThis`, and the command calls its `addToUploadQueue` with the file as a captured image and the friend
+ *    as the only recipient. From there everything is Locket's: the upload picture, the entry in the history, the
+ *    upload, the post (which gets the token of step 1) and its retries.
+ * 5. HBC (`ChatPhotoLinkRewriter.hideDefaultTextBubble`): in a direct chat a message that points at a Locket is
  *    drawn as that Locket's picture with the text in a bubble below. The bubble of the default text, which only
  *    marks a photo message, is not displayed, so the photo stands alone as on the 2.6.2 line.
+ * 6. A post for one friend that the server does not take is reported with the server's answer
+ *    (`LocketChatPhotoLink.onPostRefused`). Locket's queue posts it again; the second post goes without the
+ *    token, and after two refusals in a row no token is added until Locket starts again.
  * Constraint: off until switched on in the settings (`Restart`).
  */
 @Suppress("unused")
 val chatPhotoLinkPatch = patch(
     name = "Photo replies in chat",
-    description = "A photo or video sent to exactly one friend also appears in your chat with them, as a photo message, and a direct chat gets a camera button on its message bar: press it, take the photo, and it is sent to that friend. Off until switched on in the settings. [Toggle in Settings: Restart]",
+    description = "A photo or video sent to exactly one friend also appears in your chat with them, as a photo message, and a direct chat gets a camera button on its message bar: press it, a camera opens over the chat, and its shutter sends the photo to that friend at once. Off until switched on in the settings. [Toggle in Settings: Restart]",
     default = true,
 ) {
     compatibleWith(COMPATIBILITY_LOCKET)
     category(CATEGORY_FEED_PRIVACY)
 
-    // The chat's own camera hands its photo over the way the photobooth does: staged as the next capture
-    // (the photo pipeline of the camera filters patch) and taken by a press of Locket's shutter (the timer patch).
-    dependsOn(spoofFirebaseCertPatch, locketSettingsMenuPatch, liveCameraFiltersPatch, volumeZoomAndTimerPatch)
+    dependsOn(spoofFirebaseCertPatch, locketSettingsMenuPatch)
 
     execute {
         markFeatureAppliedInMainApplication(PatchFeatureId.CHAT_PHOTO_LINK)
@@ -110,14 +108,13 @@ val chatPhotoLinkPatch = patch(
         }
 
         // The camera button in a direct chat: `AppChatLock` says when a chat is entered and left, the command
-        // channel answers "route" with the friend of that chat, and `SendLists` keeps the setter of the friends row,
-        // so that this friend can be chosen for the next photo. All of them are applied once, whoever asks.
+        // channel answers "route" with the friend of that chat and takes "addToUploadQueue", and the friend
+        // directory gives the friend's name. All of them are applied once, whoever asks.
         queueBundleMutations(
             "Photo replies in chat",
             HermesMutation.CommandChannel,
             HermesMutation.AppChatLock,
             HermesMutation.FriendDirectorySync,
-            HermesMutation.SendLists(),
             HermesMutation.ChatPhotoLink(),
         )
     }
