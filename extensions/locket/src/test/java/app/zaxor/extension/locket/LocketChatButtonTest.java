@@ -222,4 +222,52 @@ public class LocketChatButtonTest {
         assertTrue("the review screen is looked at more often than it has to be up",
                 LocketChatButton.QUICK_MS < LocketChatButton.REVIEW_MS);
     }
+
+    @Test
+    public void locketsShutterIsPressedForAStagedPhoto() {
+        long settled = LocketChatButton.FIRE_SETTLE_MS;
+        LocketChatButton.Report page = camera("capture", false, "f");
+        assertTrue(LocketChatButton.fireNow(true, true, true, "f", page, settled, 0, 0));
+        // Locket's camera page has only just been asked for.
+        assertFalse(LocketChatButton.fireNow(true, true, true, "f", page, settled - 1, 0, 0));
+        // No photo of the chat's own camera, or Locket took it already.
+        assertFalse(LocketChatButton.fireNow(false, true, true, "f", page, settled, 0, 0));
+        assertFalse(LocketChatButton.fireNow(true, false, true, "f", page, settled, 0, 0));
+        // Locket's viewfinder is not on the screen yet.
+        assertFalse(LocketChatButton.fireNow(true, true, false, "f", page, settled, 0, 0));
+        // The round button is not the shutter, or somebody else is selected.
+        assertFalse(LocketChatButton.fireNow(true, true, true, "f", camera("send", false, "f"), settled, 0, 0));
+        assertFalse(LocketChatButton.fireNow(true, true, true, "f", camera(null, false, "f"), settled, 0, 0));
+        assertFalse(LocketChatButton.fireNow(true, true, true, "f", camera("capture", false, "g"), settled, 0, 0));
+        assertFalse(LocketChatButton.fireNow(true, true, true, "f",
+                camera("capture", false, LocketChatButton.ALL_FRIENDS), settled, 0, 0));
+        // A press that did nothing is repeated, but not at once and not for ever.
+        assertFalse(LocketChatButton.fireNow(true, true, true, "f", page, 5000, LocketChatButton.FIRE_AGAIN_MS - 1, 1));
+        assertTrue(LocketChatButton.fireNow(true, true, true, "f", page, 5000, LocketChatButton.FIRE_AGAIN_MS, 1));
+        assertFalse(LocketChatButton.fireNow(true, true, true, "f", page, 9000, 9000, LocketChatButton.FIRES));
+        // All of it fits well inside the time the layer waits.
+        assertTrue(LocketChatButton.FIRE_SETTLE_MS + LocketChatButton.FIRES * LocketChatButton.FIRE_AGAIN_MS
+                + LocketChatButton.REVIEW_MS + LocketChatButton.SENT_MS < LocketChatButton.OWN_MS);
+    }
+
+    @Test
+    public void theOwnCamerasPictureIsTheSquareOfTheViewfinder() {
+        // A 12 megapixel picture is read at half size, which still covers the square.
+        assertEquals(2, LocketChatCamera.sampleFor(4032, 3024, LocketChatCamera.PICTURE_SIDE));
+        assertEquals(1, LocketChatCamera.sampleFor(2592, 1944, LocketChatCamera.PICTURE_SIDE));
+        assertEquals(4, LocketChatCamera.sampleFor(8160, 6120, LocketChatCamera.PICTURE_SIDE));
+        assertEquals(1, LocketChatCamera.sampleFor(640, 480, LocketChatCamera.PICTURE_SIDE));
+        assertEquals(1, LocketChatCamera.sampleFor(0, 0, LocketChatCamera.PICTURE_SIDE));
+        // A 4:3 camera picture shown upright is taller than wide; the square viewfinder shows its middle.
+        assertEquals(1867, LocketChatCamera.uprightHeight(1400, 1440, 1080));
+        assertEquals(1867, LocketChatCamera.uprightHeight(1400, 1080, 1440));
+        assertEquals(1400, LocketChatCamera.uprightHeight(1400, 0, 0));
+        // What a JPEG's orientation tag asks for.
+        assertEquals(0, LocketChatCamera.turnOf(android.media.ExifInterface.ORIENTATION_NORMAL));
+        assertEquals(90, LocketChatCamera.turnOf(android.media.ExifInterface.ORIENTATION_ROTATE_90));
+        assertEquals(180, LocketChatCamera.turnOf(android.media.ExifInterface.ORIENTATION_ROTATE_180));
+        assertEquals(270, LocketChatCamera.turnOf(android.media.ExifInterface.ORIENTATION_ROTATE_270));
+        assertEquals(0, LocketChatCamera.turnOf(0));
+        assertEquals(1440, LocketChatCamera.PICTURE_SIDE);
+    }
 }

@@ -949,7 +949,7 @@ public enum LocketPatchFeature {
             "ic_message_bubble",
             false,
             "Photo replies in chat",
-            "A photo or video sent to exactly one friend also appears in your chat with them, as a photo message. A direct chat gets a camera button on its message bar: press it and the next photo you take is sent to that friend at once (hold it to look at the photo before sending). The message follows a few seconds after the photo, keep Locket open until the notice"
+            "A photo or video sent to exactly one friend also appears in your chat with them, as a photo message. A direct chat gets a camera button on its message bar: press it, a camera opens over the chat, and its shutter sends the photo to that friend at once (hold the button to use Locket's own camera and look at the photo before sending). The message follows a few seconds after the photo, keep Locket open until the notice"
     ),
     CHAT_EXPORT(
             "chat_export",

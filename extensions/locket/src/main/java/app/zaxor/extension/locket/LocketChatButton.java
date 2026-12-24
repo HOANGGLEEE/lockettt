@@ -5,6 +5,7 @@ package app.zaxor.extension.locket;
 
 import android.app.Activity;
 import android.content.Context;
+import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
@@ -61,6 +62,13 @@ import java.util.Map;
  * line of this project. A photo that was already waiting on the review screen when the button was pressed is never
  * sent this way, and holding the chat's button arms without it, for a photo that should get a caption first.
  *
+ * <p>The chat's own camera: a press opens {@link LocketChatCamera}, a layer over the chat with the mod's own
+ * viewfinder, as on the 2.6.2 line. Nothing in Locket changes until its shutter is pressed. Then the photo is
+ * staged as Locket's next capture (the way the photobooth hands over its pictures), the friend is chosen, Locket's
+ * camera page comes up underneath, Locket's shutter is pressed for the staged photo and then its send; the layer
+ * shows the photo with "sending" all the while and goes when the chat is back. If this camera cannot be used, or
+ * the user asks for it there, Locket's own camera page is used as before.
+ *
  * <p>What a press does: the friend is chosen and stays chosen ("armed") while the camera page is used; whenever
  * Locket has put the selection back to everyone it is chosen again, so a second try after a discarded shot still
  * goes to the chat. A line on the camera page says so and ends it. The post of the photo ends it too and brings the
@@ -97,6 +105,15 @@ final class LocketChatButton {
     static final long QUICK_MS = 250L;
     /** The review screen is up this long before send is pressed, so that the picture is in place. */
     static final long REVIEW_MS = 350L;
+    /** Locket's camera page has to be up this long before its shutter is pressed for a staged photo. */
+    static final long FIRE_SETTLE_MS = 600L;
+    /** A press of Locket's shutter that did nothing is repeated after this long, so many times at most. */
+    static final long FIRE_AGAIN_MS = 1500L;
+    static final int FIRES = 2;
+    /** A photo from the chat's own camera that has not left after this long is handed back to the user. */
+    static final long OWN_MS = 12000L;
+    /** The layer of the chat's own camera stays this long after the chat was asked back, so nothing flashes. */
+    static final long LAYER_OFF_MS = 350L;
     static final long FIRST_MS = 300L;
     /** After a press the chat may still be reported as the focused route for this long. */
     static final long SETTLE_MS = 1500L;
@@ -153,6 +170,11 @@ final class LocketChatButton {
     private static boolean sawShutter;
     private static long reviewSince;
     private static boolean sendAsked;
+    /** A photo from the chat's own camera is staged and on its way through Locket. */
+    private static boolean ownPicture;
+    private static long firedAt;
+    private static int fires;
+    private static int ownRun;
     /** How often send was pressed since the app started; for the log. */
     private static int sendPresses;
     private static boolean ticking;
@@ -277,6 +299,19 @@ final class LocketChatButton {
     }
 
     /**
+     * True when Locket's shutter is to be pressed now for a photo that the chat's own camera staged: the staged
+     * photo is still waiting, Locket's camera page is up with its viewfinder and the shutter, exactly the armed
+     * friend is selected, and the shutter was not pressed just now or too often already.
+     */
+    static boolean fireNow(boolean ownPicture, boolean staged, boolean viewfinder, String armed, Report report,
+            long sinceArmedMs, long sinceFiredMs, int fires) {
+        return ownPicture && staged && viewfinder && armed != null && report != null
+                && CAMERA_ROUTE.equals(report.name) && MODE_CAPTURE.equals(report.mode)
+                && only(report.selection, armed) && sinceArmedMs >= FIRE_SETTLE_MS
+                && fires < FIRES && (fires == 0 || sinceFiredMs >= FIRE_AGAIN_MS);
+    }
+
+    /**
      * True when a post for the armed friend is the photo that was just sent from the camera page: Locket puts the
      * selection back to everyone when a photo is sent, so the two come close together. An upload that took long
      * arrives when the camera page may be in use again for this chat; then nothing is ended.
@@ -338,6 +373,10 @@ final class LocketChatButton {
                 if (!entered) {
                     threadUid = null;
                     pressedAt = 0L;
+                    if (LocketChatCamera.isOpen() && !LocketChatCamera.hasPicture()) {
+                        // The chat was left under an open viewfinder: there is nobody to send to any more.
+                        LocketChatCamera.close();
+                    }
                     sync();
                     return;
                 }
@@ -407,6 +446,12 @@ final class LocketChatButton {
 
     static void onPaused() {
         resumed = false;
+        MAIN.post(new Runnable() {
+            @Override
+            public void run() {
+                LocketChatCamera.onPaused();
+            }
+        });
     }
 
     // ------------------------------------------------------------------------------------------------------------
@@ -427,7 +472,9 @@ final class LocketChatButton {
                 pressedAt = 0L;
             } else if (seen != null) {
                 pressedAt = 0L;
-                arm(seen, now);
+                if (!pressedForShutter || !openOwnCamera(seen)) {
+                    arm(seen, now);
+                }
             }
         }
         if (armedUid != null) {
@@ -441,6 +488,89 @@ final class LocketChatButton {
         LocketPatchesLogger.info(TAG, "The photo for the chat is posted: back to the chat");
         release(true);
         LocketJsChannel.emit("navigate", CHAT_TAB, 0d);
+    }
+
+    /** Opens the chat's own camera for this friend. False when it cannot be shown; Locket's camera is used then. */
+    private static boolean openOwnCamera(final String uid) {
+        if (ALL_FRIENDS.equals(uid)) {
+            return false;
+        }
+        Activity activity = LocketPatchesEntry.getCurrentActivity();
+        if (activity == null) {
+            return false;
+        }
+        return LocketChatCamera.open(activity, nameOf(uid), new LocketChatCamera.Owner() {
+            @Override
+            public void onPicture(Bitmap square) {
+                ownTaken(uid, square);
+            }
+
+            @Override
+            public void onLocketCamera(boolean failed) {
+                if (failed) {
+                    toast(LocketI18n.tr("Không mở được camera riêng, dùng camera của Locket.",
+                            "The chat's own camera could not be opened, using Locket's camera."));
+                }
+                pressedForShutter = true;
+                arm(uid, SystemClock.uptimeMillis());
+                sync();
+            }
+
+            @Override
+            public void onClosed() {
+                sync();
+            }
+        });
+    }
+
+    /** The chat's own camera took a photo: it becomes Locket's next capture and goes the usual way from there. */
+    private static void ownTaken(String uid, Bitmap square) {
+        try {
+            LocketTextStatusRenderer.stageNextCameraReview(square);
+        } finally {
+            square.recycle();
+        }
+        String name = nameOf(uid);
+        LocketChatCamera.showSending(name.isEmpty()
+                ? LocketI18n.tr("Đang gửi vào đoạn chat\u2026", "Sending into the chat\u2026")
+                : LocketI18n.tr("Đang gửi cho " + name + "\u2026", "Sending to " + name + "\u2026"));
+        pressedForShutter = true;
+        arm(uid, SystemClock.uptimeMillis());
+        ownPicture = true;
+        final int run = ++ownRun;
+        LocketPatchesLogger.info(TAG, "Own photo staged as Locket's next capture");
+        MAIN.postDelayed(new Runnable() {
+            @Override
+            public void run() {
+                if (ownPicture && ownRun == run) {
+                    ownTimedOut();
+                }
+            }
+        }, OWN_MS);
+    }
+
+    /** The photo of the chat's own camera has not left in time: the layer goes and the user sees where it is. */
+    private static void ownTimedOut() {
+        boolean waiting = LocketTextStatusRenderer.hasStagedNextReview();
+        LocketPatchesLogger.warn(TAG, "Own photo not sent in time: still staged " + waiting + ", send pressed " + sendAsked
+                + ", shutter pressed " + fires + " times");
+        if (sendAsked) {
+            // Send was pressed and the upload is slow: the photo comes into the chat when it is through.
+            toast(LocketI18n.tr("Ảnh đang được gửi, mạng hơi chậm.", "The photo is being sent, the network is slow."));
+            sent();
+            return;
+        }
+        ownPicture = false;
+        LocketChatCamera.close();
+        if (waiting) {
+            LocketTextStatusRenderer.clearStagedNextReview();
+            toast(LocketI18n.tr("Chưa đưa được ảnh vào Locket. Bạn chụp lại bằng camera của Locket nhé.",
+                    "The photo did not reach Locket. Please take it again with Locket's camera."));
+        } else {
+            toast(LocketI18n.tr("Ảnh đang ở màn hình gửi của Locket, bạn bấm gửi giúp nhé.",
+                    "The photo is on Locket's send screen, please press send."));
+        }
+        sync();
     }
 
     private static void arm(String uid, long now) {
@@ -460,6 +590,9 @@ final class LocketChatButton {
         sawShutter = false;
         reviewSince = 0L;
         sendAsked = false;
+        ownPicture = false;
+        firedAt = 0L;
+        fires = 0;
         choose(uid);
         boolean moved = LocketJsChannel.emit("navigate", CAMERA_ROUTE, 0d);
         LocketPatchesLogger.info(TAG, "Pressed: friend chosen for the next photo, camera asked for (" + moved
@@ -529,6 +662,21 @@ final class LocketChatButton {
      */
     private static void shutter(Report report, String armed, long now) {
         shutterSeen(report);
+        if (ownPicture) {
+            boolean staged = LocketTextStatusRenderer.hasStagedNextReview();
+            if (fireNow(true, staged, LocketGridDrawable.hasLiveViewfinder(), armed, report, now - armedAt,
+                    now - firedAt, fires)) {
+                fires++;
+                firedAt = now;
+                boolean pressed = LocketJsChannel.emit("timer", "fire", 0d);
+                LocketPatchesLogger.info(TAG, "Locket's shutter pressed for the staged photo (" + pressed + ", " + fires + ")");
+                return;
+            }
+            if (staged) {
+                // Whatever the review screen shows, it is not the photo of the chat's own camera.
+                return;
+            }
+        }
         if (!MODE_SEND.equals(report.mode)) {
             return;
         }
@@ -584,6 +732,24 @@ final class LocketChatButton {
         sawShutter = false;
         reviewSince = 0L;
         sendAsked = false;
+        if (ownPicture) {
+            ownPicture = false;
+            ownRun++;
+            if (LocketTextStatusRenderer.hasStagedNextReview()) {
+                LocketTextStatusRenderer.clearStagedNextReview();
+            }
+        }
+        if (LocketChatCamera.hasPicture()) {
+            // The chat is asked back at the same moment: the layer goes once it is there.
+            MAIN.postDelayed(new Runnable() {
+                @Override
+                public void run() {
+                    if (LocketChatCamera.hasPicture() && !ownPicture) {
+                        LocketChatCamera.close();
+                    }
+                }
+            }, LAYER_OFF_MS);
+        }
         if (everyone) {
             choose(ALL_FRIENDS);
         }

@@ -111,4 +111,24 @@ class ChatPhotoLinkPatchTest {
         assertTrue("LocketChatButton.onRoute(raw.substring(TAG_ROUTE.length()));" in dispatcher)
         assertTrue("LocketChatButton.onPost(LocketChatButton.recipients((Map<?, ?>) raw));" in extensionSource("LocketChatPhotoLink"))
     }
+
+    @Test
+    fun `the chat's own camera hands its photo over the way the photobooth does`() {
+        val root = generateSequence(File("").absoluteFile) { it.parentFile }
+            .first { File(it, "patches/src/main/kotlin/app/zaxor/patches/locket/share/ChatPhotoLinkPatch.kt").isFile }
+        val patch = File(root, "patches/src/main/kotlin/app/zaxor/patches/locket/share/ChatPhotoLinkPatch.kt").readText()
+        // The staged photo is taken up by the photo pipeline, and Locket's shutter is pressed through the timer.
+        assertTrue("dependsOn(spoofFirebaseCertPatch, locketSettingsMenuPatch, liveCameraFiltersPatch, volumeZoomAndTimerPatch)" in patch)
+        val button = extensionSource("LocketChatButton")
+        assertTrue("LocketTextStatusRenderer.stageNextCameraReview(square);" in button)
+        assertTrue("LocketJsChannel.emit(\"timer\", \"fire\", 0d)" in button)
+        // While the staged photo is still waiting, nothing on the review screen is sent.
+        val shutter = button.substringAfter("private static void shutter(").substringBefore("private static void shutterSeen(")
+        assertTrue(shutter.indexOf("if (staged) {") in 0 until shutter.indexOf("sendNow("))
+        val camera = extensionSource("LocketChatCamera")
+        // A layer inside Locket's activity, not a screen of its own: Locket's JavaScript must keep running.
+        assertTrue("root.addView(layer," in camera)
+        assertTrue("extends Activity" !in camera)
+        assertTrue("static boolean hasLiveViewfinder()" in extensionSource("LocketGridDrawable"))
+    }
 }

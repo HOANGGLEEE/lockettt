@@ -12,6 +12,8 @@ import app.zaxor.patches.locket.settings.locketSettingsMenuPatch
 import app.zaxor.patches.locket.shared.Constants.CATEGORY_FEED_PRIVACY
 import app.zaxor.patches.locket.shared.Constants.COMPATIBILITY_LOCKET
 import app.zaxor.patches.locket.shared.PatchFeatureId
+import app.zaxor.patches.locket.camera.liveCameraFiltersPatch
+import app.zaxor.patches.locket.camera.volumeZoomAndTimerPatch
 import app.zaxor.patches.locket.shared.hermes.HermesMutation
 import app.zaxor.patches.locket.shared.localRegisterCount
 import app.zaxor.patches.locket.shared.markFeatureAppliedInMainApplication
@@ -65,6 +67,10 @@ private val chatPhotoCallableFromUrlFingerprint = Fingerprint(
  * 4. HBC (the capture and send button, see `ChatPhotoLinkRewriter.keepSendButton`): its props are kept, the answer
  *    to "route" says whether it is the shutter or the send button, and "route" with the friend's id presses send
  *    for a photo on the review screen. That makes the shutter send, as on the 2.6.2 line.
+ * 5. Extension (`LocketChatCamera`): the button opens the mod's own camera as a layer over the chat. Its photo is
+ *    staged as Locket's next capture (`LocketTextStatusRenderer.stageNextCameraReview`, taken up by the photo
+ *    pipeline of the camera filters patch), Locket's shutter is pressed for it through the timer patch's "fire",
+ *    and step 4 sends it. Locket's own review screen stays hidden under the layer.
  * Constraint: off until switched on in the settings (`Restart`).
  */
 @Suppress("unused")
@@ -76,7 +82,9 @@ val chatPhotoLinkPatch = patch(
     compatibleWith(COMPATIBILITY_LOCKET)
     category(CATEGORY_FEED_PRIVACY)
 
-    dependsOn(spoofFirebaseCertPatch, locketSettingsMenuPatch)
+    // The chat's own camera hands its photo over the way the photobooth does: staged as the next capture
+    // (the photo pipeline of the camera filters patch) and taken by a press of Locket's shutter (the timer patch).
+    dependsOn(spoofFirebaseCertPatch, locketSettingsMenuPatch, liveCameraFiltersPatch, volumeZoomAndTimerPatch)
 
     execute {
         markFeatureAppliedInMainApplication(PatchFeatureId.CHAT_PHOTO_LINK)
