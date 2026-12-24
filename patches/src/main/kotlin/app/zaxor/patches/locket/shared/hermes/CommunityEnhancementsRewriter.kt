@@ -256,21 +256,63 @@ internal object CommunityEnhancementsRewriter {
         stringIds: Map<String, Int>,
         mutation: HermesMutation.UnlockMonthlyRewind247,
     ): RelocationResult {
-        val orig = RNFBConfigGuardRewriter.findUniqueTarget(
+        val schedule = guardRewindConfig(
             doc = doc,
             stringIds = stringIds,
             functionName = "androidWidgetRewindMonthlySchedule",
-            requiredStrings = listOf("widget_rewind_monthly_schedule", "RewindScheduleJsonCodec"),
+            sourceKey = "widget_rewind_monthly_schedule",
+            codecName = "RewindScheduleJsonCodec",
+            configKey = mutation.configKey,
+            valueKey = mutation.scheduleValueKey,
+            label = mutation.label,
+        )
+        // Its twin reads one explicit Rewind event (`widget_rewind_event`, `RewindEventJsonCodec`): a title, the
+        // time it is on offer, and the range of dates its photos come from. Locket uses such an event in place of
+        // the month's Rewind when the event names that month in `override_monthly_schedule`. The extension
+        // publishes one for the whole year when the user asks for it, and nothing otherwise.
+        val event = guardRewindConfig(
+            doc = doc,
+            stringIds = stringIds,
+            functionName = "androidWidgetRewindEvent",
+            sourceKey = "widget_rewind_event",
+            codecName = "RewindEventJsonCodec",
+            configKey = mutation.eventConfigKey,
+            valueKey = mutation.eventValueKey,
+            label = "${mutation.label}:event",
+        )
+        return RelocationResult(schedule.sites + event.sites)
+    }
+
+    /**
+     * The two functions that read a Rewind setting are built alike: `getString(key)`, nothing when it is empty,
+     * else `codec.safeParse(text)`. Behind `RNFBConfigModule[configKey]` the text comes from
+     * `RNFBConfigModule[valueKey]` instead and goes into the function's own `safeParse` path.
+     */
+    private fun guardRewindConfig(
+        doc: HbcDocument,
+        stringIds: Map<String, Int>,
+        functionName: String,
+        sourceKey: String,
+        codecName: String,
+        configKey: String,
+        valueKey: String,
+        label: String,
+    ): RelocationResult {
+        val orig = RNFBConfigGuardRewriter.findUniqueTarget(
+            doc = doc,
+            stringIds = stringIds,
+            functionName = functionName,
+            requiredStrings = listOf(sourceKey, codecName),
         )
         require(!orig.overflowed) {
-            "fn#${orig.index} (androidWidgetRewindMonthlySchedule) unexpectedly uses overflowed header."
+            "fn#${orig.index} ($functionName) unexpectedly uses overflowed header."
         }
         require((orig.flags and FLAG_HAS_DEBUG_INFO) == 0) {
-            "fn#${orig.index} (androidWidgetRewindMonthlySchedule) unexpectedly carries debug info."
+            "fn#${orig.index} ($functionName) unexpectedly carries debug info."
         }
 
         val origCode = doc.copySlice(orig.codeOffset, orig.codeSize)
-        val codecStrId = stringIds.getValue("RewindScheduleJsonCodec")
+        val codecStrId = stringIds.getValue(codecName)
 
         // Dynamically locate the LoadFromEnvironment immediately preceding GetById(..., RewindScheduleJsonCodec).
         var parseStartOffset = -1
@@ -289,7 +331,7 @@ internal object CommunityEnhancementsRewriter {
                     prevOffset >= 0 &&
                         (prevOpcode == OP_LOAD_FROM_ENVIRONMENT || prevOpcode == OP_LOAD_FROM_ENVIRONMENT_L),
                 ) {
-                    "Expected LoadFromEnvironment before RewindScheduleJsonCodec in androidWidgetRewindMonthlySchedule."
+                    "Expected LoadFromEnvironment before $codecName in $functionName."
                 }
                 parseStartOffset = prevOffset
                 break
@@ -299,15 +341,15 @@ internal object CommunityEnhancementsRewriter {
             pos += len
         }
         require(parseStartOffset > 0) {
-            "Could not locate RewindScheduleJsonCodec.safeParse entry in androidWidgetRewindMonthlySchedule."
+            "Could not locate $codecName.safeParse entry in $functionName."
         }
 
         val envReg = origCode[parseStartOffset + 2].toInt() and 0xff
-        val configKeyId = stringIds.getValue(mutation.configKey)
-        val scheduleKeyId = stringIds.getValue(mutation.scheduleValueKey)
+        val configKeyId = stringIds.getValue(configKey)
+        val scheduleKeyId = stringIds.getValue(valueKey)
         val newFrameSize = maxOf(orig.frameSize, 4 + CALL2_OUTGOING_SLOTS)
         require(newFrameSize <= MAX_SMALL_FRAME_SIZE) {
-            "Guarded androidWidgetRewindMonthlySchedule frameSize ($newFrameSize) exceeds SmallFuncHeader max."
+            "Guarded $functionName frameSize ($newFrameSize) exceeds SmallFuncHeader max."
         }
 
         val baseCache = maxOf(orig.highestReadCacheIndex, HbcDecoder.maxUsedReadCacheIndex(origCode)) + 1
@@ -350,7 +392,7 @@ internal object CommunityEnhancementsRewriter {
             newCode = asm.finish(),
             newFrameSize = newFrameSize,
             newHighestReadCacheIndex = maxOf(orig.highestReadCacheIndex, asm.highestReadCacheIndex),
-            siteLabel = mutation.label,
+            siteLabel = label,
             exceptionHandlerDelta = prefixLen,
         )
     }

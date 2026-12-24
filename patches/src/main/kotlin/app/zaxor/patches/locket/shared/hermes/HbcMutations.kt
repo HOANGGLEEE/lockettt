@@ -353,9 +353,15 @@ sealed interface HermesMutation {
             get() = "InjectVietnameseCaptionPresets($configKey)"
     }
 
+    /**
+     * [configKey] switches the mod's monthly schedule on and [scheduleValueKey] holds it; [eventConfigKey] switches
+     * the mod's own Rewind event on (the Rewind of a whole year) and [eventValueKey] holds that.
+     */
     data class UnlockMonthlyRewind247(
         val configKey: String = "widget_rewind_monthly_schedule",
         val scheduleValueKey: String = "RewindScheduleJsonCodec",
+        val eventConfigKey: String = "widget_rewind_event",
+        val eventValueKey: String = "RewindEventJsonCodec",
     ) : HermesMutation {
         override val label: String
             get() = "UnlockMonthlyRewind247($configKey)"
@@ -748,8 +754,10 @@ object HermesPatcher {
                     is HermesMutation.InjectExtraCaptionPresets -> Unit
                     is HermesMutation.KeepReactionAnimations -> Unit
                     is HermesMutation.InjectVietnameseCaptionPresets -> add(stringIds.getValue("overlayItems"))
-                    is HermesMutation.UnlockMonthlyRewind247 ->
+                    is HermesMutation.UnlockMonthlyRewind247 -> {
                         add(stringIds.getValue("androidWidgetRewindMonthlySchedule"))
+                        add(stringIds.getValue("androidWidgetRewindEvent"))
+                    }
                     is HermesMutation.CapCameraPhotoResolution ->
                         add(stringIds.getValue("usePhotoOutput"))
                     is HermesMutation.FasterPhotoFallback ->
@@ -1405,6 +1413,8 @@ object HermesPatcher {
                     add("androidWidgetRewindMonthlySchedule")
                     add("widget_rewind_monthly_schedule"); add("RewindScheduleJsonCodec")
                     add(m.configKey); add(m.scheduleValueKey)
+                    add("androidWidgetRewindEvent"); add("widget_rewind_event"); add("RewindEventJsonCodec")
+                    add(m.eventConfigKey); add(m.eventValueKey)
                     add("__turboModuleProxy"); add("nativeModuleProxy"); add("RNFBConfigModule")
                     add("getConstants")
                 }

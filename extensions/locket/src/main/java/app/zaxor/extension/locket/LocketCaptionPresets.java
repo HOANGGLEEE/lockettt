@@ -321,6 +321,63 @@ public final class LocketCaptionPresets {
         return buildMonthlyRewindScheduleJson(Calendar.getInstance().get(Calendar.DAY_OF_MONTH));
     }
 
+    /** The value of the option that asks for the Rewind of the whole year. */
+    public static final String REWIND_SPAN_YEAR = "year";
+
+    /** In January the year that is looked back on is the one that just ended. */
+    public static int rewindYear(Calendar now) {
+        int year = now.get(Calendar.YEAR);
+        return now.get(Calendar.MONTH) == Calendar.JANUARY ? year - 1 : year;
+    }
+
+    /** The month whose Rewind the mod's monthly schedule offers at this moment: the one before, as "yyyy-MM". */
+    public static String rewindMonthKey(Calendar now) {
+        Calendar before = (Calendar) now.clone();
+        before.set(Calendar.DAY_OF_MONTH, 1);
+        before.add(Calendar.MONTH, -1);
+        int month = before.get(Calendar.MONTH) + 1;
+        return before.get(Calendar.YEAR) + "-" + (month < 10 ? "0" : "") + month;
+    }
+
+    /**
+     * A Rewind event for the whole year, accepted by Locket's {@code RewindEventJsonCodec}
+     * ({@code widget_rewind_event}): Locket has one kind of Rewind and decides by an event's dates what goes into
+     * it, and the monthly Rewind is only an event that Locket makes up for the month. This one takes its photos
+     * from 1 January of {@link #rewindYear} to now (or to the end of that year), is on offer from yesterday for a
+     * week, and stands in for the month that the monthly schedule offers right now
+     * ({@code override_monthly_schedule}), which is how Locket chooses an event over the month's own. Dates are
+     * milliseconds, which the codec's {@code z.coerce.date()} takes. No photo count is given: Locket's own limit
+     * of 120 applies, and its server picks the photos across the range.
+     */
+    public static String buildYearlyRewindEventJson(Calendar now) {
+        int year = rewindYear(now);
+        Calendar from = (Calendar) now.clone();
+        from.clear();
+        from.set(year, Calendar.JANUARY, 1, 0, 0, 0);
+        Calendar until = (Calendar) from.clone();
+        until.add(Calendar.YEAR, 1);
+        long nowMs = now.getTimeInMillis();
+        long endMs = Math.min(nowMs, until.getTimeInMillis());
+        long day = 24L * 60L * 60L * 1000L;
+        String id = "rewind_yearly_" + year;
+        String title = "Rewind " + year;
+        return "{\"uid\":\"" + id + "\""
+                + ",\"override_monthly_schedule\":\"" + rewindMonthKey(now) + "\""
+                + ",\"start_at\":" + (nowMs - day)
+                + ",\"end_at\":" + (nowMs + 7L * day)
+                + ",\"prefetch_moments\":false"
+                + ",\"fetch_mode\":\"full\""
+                + ",\"playback_config\":{\"absolute_start_date\":" + from.getTimeInMillis()
+                + ",\"absolute_end_date\":" + endMs
+                + ",\"title\":\"" + title + "\""
+                + ",\"campaign\":\"" + id + "\"}"
+                + ",\"widget_config\":{\"title\":\"" + title + "\"}}";
+    }
+
+    public static String buildYearlyRewindEventJsonNow() {
+        return buildYearlyRewindEventJson(Calendar.getInstance());
+    }
+
     private static void appendSection(StringBuilder sb, String title, String[][] cards) {
         sb.append(",{\"section\":\"");
         appendJsonEscaped(sb, title);

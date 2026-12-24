@@ -268,7 +268,7 @@ public class LocketWave13EnginesTest {
                 LocketPatchFeature.CHAT_PHOTO_LINK,
         };
         assertEquals(139, LocketPatchFeature.values().length);
-        assertEquals(197, LocketPatchOption.values().length);
+        assertEquals(198, LocketPatchOption.values().length);
         java.util.Locale prevLocale = java.util.Locale.getDefault();
         java.util.Locale.setDefault(new java.util.Locale("vi", "VN"));
         try {

@@ -120,6 +120,16 @@ public final class LocketPatchesRuntime {
                     }
                     detailBuf.append("RewindScheduleJsonCodec=<len=").append(rewindScheduleJson.length()).append('>');
                 }
+                // The Rewind of the whole year: an event of the mod's own that stands in for this month's.
+                if (LocketCaptionPresets.REWIND_SPAN_YEAR.equals(
+                        LocketPatchesSettings.getOptionString(LocketPatchOption.REWIND_SPAN))) {
+                    String rewindEventJson = LocketCaptionPresets.buildYearlyRewindEventJsonNow();
+                    values.put("widget_rewind_event", Boolean.TRUE);
+                    values.put("RewindEventJsonCodec", rewindEventJson);
+                    if (detailBuf != null) {
+                        detailBuf.append(", RewindEventJsonCodec=<len=").append(rewindEventJson.length()).append('>');
+                    }
+                }
             }
             if (feature == LocketPatchFeature.VIETNAMESE_CAPTION_PRESETS
                     || feature == LocketPatchFeature.POLL_STREAK_ZODIAC_CAPTIONS

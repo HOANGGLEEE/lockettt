@@ -412,6 +412,7 @@ internal object PatchOptionId {
     const val BADGE_POSITION = "badge_position"
     const val HALF_FRAME_STYLE = "half_frame_style"
     const val HALF_FRAME_SWAP_SIDES = "half_frame_swap_sides"
+    const val REWIND_SPAN = "rewind_span"
     const val CINEMA_FX_PRESET = "cinema_fx_preset"
     const val CINEMA_FX_INTENSITY_PCT = "cinema_fx_intensity_pct"
     const val SHUTTER_SOUND_PROFILE = "shutter_sound_profile"

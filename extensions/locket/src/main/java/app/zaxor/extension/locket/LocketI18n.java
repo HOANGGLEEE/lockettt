@@ -822,6 +822,8 @@ public final class LocketI18n {
             return option.title;
         }
         switch (option) {
+            case REWIND_SPAN:
+                return "Rewind của";
             case HQ_IMAGE_SIZE_PX:
                 return "Kích thước ảnh tải lên";
             case HQ_IMAGE_QUALITY_PCT:
@@ -1232,6 +1234,8 @@ public final class LocketI18n {
             return option.subtitle;
         }
         switch (option) {
+            case REWIND_SPAN:
+                return "Tháng vừa qua, hoặc cả năm tính tới hôm nay: tối đa 120 ảnh từ ngày 1 tháng 1, chiếu theo kiểu Rewind tháng";
             case HQ_IMAGE_SIZE_PX:
                 return "Độ phân giải ảnh tối đa gửi lên Locket (1020–2160 px)";
             case HQ_IMAGE_QUALITY_PCT:
@@ -1643,6 +1647,10 @@ public final class LocketI18n {
         }
         String v = preset.value;
         switch (option) {
+            case REWIND_SPAN:
+                if ("month".equals(v)) return "Tháng vừa qua (Mặc định)";
+                if ("year".equals(v)) return "Cả năm";
+                return preset.label;
             case HQ_IMAGE_SIZE_PX:
                 if ("1020".equals(v)) return "1020 px (Gốc)";
                 if ("1440".equals(v)) return "1440 px";

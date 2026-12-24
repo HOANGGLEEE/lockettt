@@ -2721,6 +2721,24 @@ public enum LocketPatchOption {
             new Preset[0],
             true
     ),
+    REWIND_SPAN(
+            "rewind_span",
+            LocketPatchFeature.MONTHLY_REWIND_247,
+            "lp_opt_rewind_span",
+            null,
+            Type.PRESET_CHOICE,
+            0,
+            0,
+            "month",
+            "",
+            "Rewind of",
+            "The month that just ended, or the whole year so far: up to 120 photos from 1 January on, played the way the monthly Rewind is",
+            new Preset[]{
+                    new Preset("Last month (Default)", "month"),
+                    new Preset("The whole year", "year"),
+            },
+            true
+    ),
     CINEMA_FX_PRESET(
             "cinema_fx_preset",
             LocketPatchFeature.CINEMA_FILM_FX,
