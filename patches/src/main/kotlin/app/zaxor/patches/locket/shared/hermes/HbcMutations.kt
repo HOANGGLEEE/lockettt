@@ -787,6 +787,7 @@ object HermesPatcher {
                     }
                     is HermesMutation.ChatPhotoLink -> {
                         add(stringIds.getValue("_createAndPostMoment"))
+                        add(stringIds.getValue(""))
                     }
                     is HermesMutation.BulkSaveMoments -> {
                         add(stringIds.getValue("HistoryProvider"))
@@ -1504,6 +1505,9 @@ object HermesPatcher {
                     add("slice"); add("msg"); add("receiver_uid"); add("moment_uid"); add("client_token")
                     // The "route" command of the command channel, for the camera button in a direct chat.
                     add("route"); add("getCurrentRoute"); add("params"); add("name"); add("uid")
+                    // The capture and send button: its props are kept, and "route" can press send.
+                    add(""); add("onSendPress"); add("isSendDisabled"); add("useImperativeHandle"); add("onCapture")
+                    add("mode"); add("send")
                     add("sendChatMessageV2"); add("JSON"); add("stringify"); add("String"); add("then")
                     add("concat"); add("bind")
                     add("RNFBConfigModule"); add("__turboModuleProxy"); add("nativeModuleProxy"); add("getConstants")

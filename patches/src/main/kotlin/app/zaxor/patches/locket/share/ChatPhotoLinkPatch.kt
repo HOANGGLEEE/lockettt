@@ -62,12 +62,15 @@ private val chatPhotoCallableFromUrlFingerprint = Fingerprint(
  * 3. HBC (command channel, see `Wave5Stage1Rewriter`): the command "route" answers with the focused route, the
  *    friend of an open direct chat and the selection of the friends row. `LocketChatButton` draws a camera button
  *    on the chat's message bar from it; a press chooses that friend for the next photo and shows Locket's camera.
+ * 4. HBC (the capture and send button, see `ChatPhotoLinkRewriter.keepSendButton`): its props are kept, the answer
+ *    to "route" says whether it is the shutter or the send button, and "route" with the friend's id presses send
+ *    for a photo on the review screen. That makes the shutter send, as on the 2.6.2 line.
  * Constraint: off until switched on in the settings (`Restart`).
  */
 @Suppress("unused")
 val chatPhotoLinkPatch = patch(
     name = "Photo replies in chat",
-    description = "A photo or video sent to exactly one friend also appears in your chat with them, as a photo message, and a direct chat gets a camera button on its message bar. Off until switched on in the settings. [Toggle in Settings: Restart]",
+    description = "A photo or video sent to exactly one friend also appears in your chat with them, as a photo message, and a direct chat gets a camera button on its message bar: press it, take the photo, and it is sent to that friend. Off until switched on in the settings. [Toggle in Settings: Restart]",
     default = true,
 ) {
     compatibleWith(COMPATIBILITY_LOCKET)

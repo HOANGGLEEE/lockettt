@@ -167,4 +167,59 @@ public class LocketChatButtonTest {
         assertFalse(LocketChatButton.chatRoute("Home"));
         assertFalse(LocketChatButton.chatRoute(null));
     }
+
+    private static LocketChatButton.Report camera(String mode, boolean disabled, String... selection) {
+        return new LocketChatButton.Report("Home", null, Arrays.asList(selection), mode, disabled);
+    }
+
+    @Test
+    public void theAnswerSaysWhatTheRoundButtonIs() {
+        LocketChatButton.Report review = LocketChatButton.read(
+                "{\"name\":\"Home\",\"selectedFriends\":[\"f\"],\"mode\":\"send\"}");
+        assertEquals(LocketChatButton.MODE_SEND, review.mode);
+        assertFalse(review.sendDisabled);
+        LocketChatButton.Report busy = LocketChatButton.read(
+                "{\"name\":\"Home\",\"selectedFriends\":[\"f\"],\"mode\":\"send\",\"isSendDisabled\":true}");
+        assertTrue(busy.sendDisabled);
+        assertEquals(LocketChatButton.MODE_CAPTURE,
+                LocketChatButton.read("{\"name\":\"Home\",\"mode\":\"capture\"}").mode);
+        // An older JavaScript side, or a button that was never drawn: nothing is known, nothing is pressed.
+        assertNull(LocketChatButton.read("{\"name\":\"Home\"}").mode);
+        assertNull(LocketChatButton.read("{\"name\":\"Home\",\"mode\":7}").mode);
+    }
+
+    @Test
+    public void theShutterSendsToTheChatsFriend() {
+        long up = LocketChatButton.REVIEW_MS;
+        assertTrue(LocketChatButton.sendNow(true, true, false, "f", camera("send", false, "f"), up));
+        // The review screen has only just come up: the picture may not be in place yet.
+        assertFalse(LocketChatButton.sendNow(true, true, false, "f", camera("send", false, "f"), up - 1));
+        // Send was pressed for this photo already: never twice.
+        assertFalse(LocketChatButton.sendNow(true, true, true, "f", camera("send", false, "f"), up));
+        // A photo that was waiting on the review screen before the chat's button was pressed is not sent.
+        assertFalse(LocketChatButton.sendNow(true, false, false, "f", camera("send", false, "f"), up));
+        // Held instead of pressed: the photo waits for a caption and the user's own send.
+        assertFalse(LocketChatButton.sendNow(false, true, false, "f", camera("send", false, "f"), up));
+        // Still the shutter, or Locket does not allow sending.
+        assertFalse(LocketChatButton.sendNow(true, true, false, "f", camera("capture", false, "f"), up));
+        assertFalse(LocketChatButton.sendNow(true, true, false, "f", camera(null, false, "f"), up));
+        assertFalse(LocketChatButton.sendNow(true, true, false, "f", camera("send", true, "f"), up));
+    }
+
+    @Test
+    public void nothingIsSentToAnybodyElse() {
+        long up = LocketChatButton.REVIEW_MS;
+        assertFalse(LocketChatButton.sendNow(true, true, false, "f", camera("send", false, "g"), up));
+        assertFalse(LocketChatButton.sendNow(true, true, false, "f", camera("send", false, "f", "g"), up));
+        assertFalse(LocketChatButton.sendNow(true, true, false, "f",
+                camera("send", false, LocketChatButton.ALL_FRIENDS), up));
+        assertFalse(LocketChatButton.sendNow(true, true, false, "f", camera("send", false), up));
+        assertFalse(LocketChatButton.sendNow(true, true, false, null, camera("send", false, "f"), up));
+        assertFalse(LocketChatButton.sendNow(true, true, false, "f", null, up));
+        // Another screen in front, whatever it says about the button.
+        assertFalse(LocketChatButton.sendNow(true, true, false, "f",
+                new LocketChatButton.Report("Settings", null, Arrays.asList("f"), "send", false), up));
+        assertTrue("the review screen is looked at more often than it has to be up",
+                LocketChatButton.QUICK_MS < LocketChatButton.REVIEW_MS);
+    }
 }

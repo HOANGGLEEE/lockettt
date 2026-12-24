@@ -80,13 +80,25 @@ class ChatPhotoLinkPatchTest {
         assertTrue("m is HermesMutation.SendLists ||" in mutations)
         assertTrue("add(\"route\"); add(\"getCurrentRoute\"); add(\"params\"); add(\"name\"); add(\"uid\")" in mutations)
         val handler = File(hermes, "Wave5Stage1Rewriter.kt").readText()
-        val branch = handler.substringAfter("// 5d. { type: \"route\" }").substringBefore("// 6. Extensible Stage 3+ fallback")
+        val branch = handler.substringAfter("// 5d. { type: \"route\", key }").substringBefore("// 6. Extensible Stage 3+ fallback")
         // Only asked for by this feature, so that the branch is not there without it.
         assertTrue("val currentRouteId = stringIds[\"getCurrentRoute\"]" in handler)
         assertTrue("if (routeId != null && currentRouteId != null && paramsId != null && nameId != null)" in branch)
         // The navigation has to be ready, and only strings and the list of ids go into the answer.
         assertTrue("asm.getProp(3, 2, 4, isReadyId)" in branch)
-        assertEquals(2, Regex("asm\\.jStrictNotEqual\\(5, 6, ").findAll(branch).count())
+        assertEquals(4, Regex("asm\\.jStrictNotEqual\\(5, 6, ").findAll(branch).count())
+        // Send is pressed only for exactly one selected friend, the one that was asked for, while the round button
+        // is the send button and Locket allows sending.
+        val press = branch.substringBefore("asm.bind(lblReport)")
+        assertTrue("asm.loadConstInt(5, 1)" in press && "asm.jStrictNotEqual(4, 5, lblReport)" in press)
+        assertTrue("asm.jStrictNotEqual(4, 10, lblReport)" in press)
+        assertTrue("asm.loadConstString(5, sendWordId!!)" in press)
+        assertTrue("asm.jmpTrue(4, lblReport)" in press)
+        assertEquals(1, Regex("asm\\.call1\\(4, 4, 5\\)").findAll(press).count())
+        val rewriter = File(hermes, "ChatPhotoLinkRewriter.kt").readText()
+        assertTrue("const val SEND_BUTTON_KEY = \"onSendPress\"" in rewriter)
+        assertTrue("asm.putByVal(1, 2, 0)" in rewriter.substringAfter("private fun keepSendButton("))
+        assertTrue("add(\"\"); add(\"onSendPress\"); add(\"isSendDisabled\"); add(\"useImperativeHandle\"); add(\"onCapture\")" in mutations)
         assertTrue("emitVolumeBridgeTaggedPayload(" in branch)
         // The lists command hands on to it instead of ending the chain.
         assertTrue("asm.jStrictNotEqual(1, 2, lblCheckRoute)" in handler)

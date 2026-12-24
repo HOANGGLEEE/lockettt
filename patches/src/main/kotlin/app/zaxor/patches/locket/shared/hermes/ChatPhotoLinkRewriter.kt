@@ -35,6 +35,11 @@ internal object ChatPhotoLinkRewriter {
     private const val CALL3_OUTGOING_SLOTS = CALL_HEADER_SLOTS + 3
     private const val SCRATCH_REGISTERS = 7
     private const val TOKEN_TAIL_LENGTH = 12
+    private const val SEND_BUTTON_REGISTERS = 3
+
+    /** The global that holds the latest props of the capture and send button; also the name of its send handler. */
+    const val SEND_BUTTON_KEY = "onSendPress"
+    val SEND_BUTTON_ANCHORS = listOf("onSendPress", "isSendDisabled", "useImperativeHandle", "onCapture")
 
     /** What the post function keeps in its registers at the place where the answer has arrived. */
     private class Site(
@@ -254,7 +259,7 @@ internal object ChatPhotoLinkRewriter {
 
         val code = asm.finish()
         HbcOpcodes.writeU32Le(code, stub + 1, (start - stub).toLong() and 0xffffffffL)
-        return HbcRelocator.relocateSmallFunction(
+        val message = HbcRelocator.relocateSmallFunction(
             doc = doc,
             orig = orig,
             newCode = code,
@@ -262,6 +267,50 @@ internal object ChatPhotoLinkRewriter {
             newHighestReadCacheIndex = maxOf(orig.highestReadCacheIndex, asm.highestReadCacheIndex),
             siteLabel = mutation.label,
             exceptionHandlerMap = inserted.origToNewPc,
+        )
+        return RelocationResult(message.sites + keepSendButton(doc, stringIds, mutation).sites)
+    }
+
+    /**
+     * The round button under the viewfinder takes the photo and, on the review screen, sends it: there its `mode`
+     * is "send" and `onSendPress` is the page's own send handler (Locket calls it without arguments from the tap
+     * gesture). Every render leaves the button's props on `globalThis["onSendPress"]`, so that the command channel
+     * can tell which of the two the button is, and press send for the camera button of a direct chat
+     * (`Wave5Stage1Rewriter`, command "route").
+     */
+    private fun keepSendButton(
+        doc: HbcDocument,
+        stringIds: Map<String, Int>,
+        mutation: HermesMutation.ChatPhotoLink,
+    ): RelocationResult {
+        val anchors = SEND_BUTTON_ANCHORS.map(stringIds::getValue)
+        val candidates = doc.functionsNamed(stringIds.getValue("")).filter {
+            it.paramCount == 3 && HbcDecoder.containsAllStringRefs(doc, it, anchors)
+        }
+        require(candidates.size == 1) { "Expected 1 capture and send button, found ${candidates.size}." }
+        val orig = candidates.single()
+        require(!orig.overflowed && (orig.flags and FLAG_HAS_DEBUG_INFO) == 0) {
+            "fn#${orig.index} uses unsupported header or debug flags."
+        }
+        require(orig.frameSize >= SEND_BUTTON_REGISTERS) { "fn#${orig.index} has a frame of ${orig.frameSize}." }
+        val origCode = doc.copySlice(orig.codeOffset, orig.codeSize)
+        val baseCache = maxOf(orig.highestReadCacheIndex, HbcDecoder.maxUsedReadCacheIndex(origCode)) + 1
+        val asm = HbcAssembler(doc, initialReadCacheIndex = baseCache, initialCapacity = origCode.size + 32)
+        // Nothing has been put into the registers yet, the function's own code fills them before it reads them.
+        asm.loadParam(0, 1) // props
+        asm.getGlobalObject(1)
+        asm.loadConstString(2, stringIds.getValue(SEND_BUTTON_KEY))
+        asm.putByVal(1, 2, 0)
+        val prefix = asm.pc
+        asm.emitRaw(origCode)
+        return HbcRelocator.relocateSmallFunction(
+            doc = doc,
+            orig = orig,
+            newCode = asm.finish(),
+            newFrameSize = orig.frameSize,
+            newHighestReadCacheIndex = maxOf(orig.highestReadCacheIndex, asm.highestReadCacheIndex),
+            siteLabel = "${mutation.label}:sendButton",
+            exceptionHandlerDelta = prefix,
         )
     }
 

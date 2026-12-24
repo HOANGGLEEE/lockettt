@@ -54,6 +54,13 @@ import java.util.Map;
  *       was sent or thrown away.</li>
  * </ul>
  *
+ * <p>The shutter sends: the round button under the viewfinder is Locket's shutter and, on the review screen, its
+ * send button ({@code mode} "send"). The route answer says which one it is, and the route command with the friend's
+ * id as key presses send, the way the button's own tap does, and only while the review screen shows exactly that
+ * friend. So a press on the chat's button, then one on the shutter, and the photo is on its way, as on the 2.6.2
+ * line of this project. A photo that was already waiting on the review screen when the button was pressed is never
+ * sent this way, and holding the chat's button arms without it, for a photo that should get a caption first.
+ *
  * <p>What a press does: the friend is chosen and stays chosen ("armed") while the camera page is used; whenever
  * Locket has put the selection back to everyone it is chosen again, so a second try after a discarded shot still
  * goes to the chat. A line on the camera page says so and ends it. The post of the photo ends it too and brings the
@@ -72,6 +79,9 @@ final class LocketChatButton {
     static final String CHAT_TAB = "ConversationStack";
     /** Locket's own mark for "everyone" in the selection of the friends row. */
     static final String ALL_FRIENDS = "__ALL_FRIENDS__";
+    /** What the round button under the viewfinder is: the shutter, or the send button of the review screen. */
+    static final String MODE_CAPTURE = "capture";
+    static final String MODE_SEND = "send";
 
     static final int WAIT = 0;
     static final int KEEP = 1;
@@ -83,6 +93,10 @@ final class LocketChatButton {
     /** How often Locket is asked while a chat is open, and while a friend is armed. */
     static final long THREAD_MS = 2500L;
     static final long ARMED_MS = 1000L;
+    /** While the shutter is to send, the review screen has to be noticed quickly. */
+    static final long QUICK_MS = 250L;
+    /** The review screen is up this long before send is pressed, so that the picture is in place. */
+    static final long REVIEW_MS = 350L;
     static final long FIRST_MS = 300L;
     /** After a press the chat may still be reported as the focused route for this long. */
     static final long SETTLE_MS = 1500L;
@@ -101,8 +115,8 @@ final class LocketChatButton {
     static final float TOUCH_LEFT_DP = 12f;
     static final float TOUCH_HEIGHT_DP = 44f;
     static final float NOTICE_TOP_DP = 98f;
-    static final float NOTICE_MAX_DP = 214f;
-    static final int NAME_LETTERS = 14;
+    static final float NOTICE_MAX_DP = 236f;
+    static final int NAME_LETTERS = 12;
 
     private static final String TAG = "ChatButton";
     private static final String TAG_BUTTON = "hl_chat_button";
@@ -126,6 +140,7 @@ final class LocketChatButton {
     private static boolean inChat;
     private static String threadUid;
     private static long pressedAt;
+    private static boolean pressedForShutter = true;
     private static String armedUid;
     private static long armedAt;
     private static boolean confirmed;
@@ -134,6 +149,12 @@ final class LocketChatButton {
     private static int tries;
     private static long flippedAt;
     private static long postedAt;
+    private static boolean sendsAtOnce;
+    private static boolean sawShutter;
+    private static long reviewSince;
+    private static boolean sendAsked;
+    /** How often send was pressed since the app started; for the log. */
+    private static int sendPresses;
     private static boolean ticking;
     private static boolean placeLogged;
     private static WeakReference<EditText> input = new WeakReference<>(null);
@@ -151,11 +172,21 @@ final class LocketChatButton {
         final String uid;
         /** The ids the friends row has selected; {@code null} when Locket did not say. */
         final List<String> selection;
+        /** {@link #MODE_CAPTURE} or {@link #MODE_SEND}; {@code null} when Locket did not say. */
+        final String mode;
+        /** True while Locket does not allow sending, for instance because it is sending already. */
+        final boolean sendDisabled;
 
         Report(String name, String uid, List<String> selection) {
+            this(name, uid, selection, null, false);
+        }
+
+        Report(String name, String uid, List<String> selection, String mode, boolean sendDisabled) {
             this.name = name;
             this.uid = uid;
             this.selection = selection;
+            this.mode = mode;
+            this.sendDisabled = sendDisabled;
         }
 
         boolean directChat() {
@@ -186,7 +217,9 @@ final class LocketChatButton {
                     }
                 }
             }
-            return new Report(name, uid instanceof String ? (String) uid : null, selection);
+            Object mode = object.opt("mode");
+            return new Report(name, uid instanceof String ? (String) uid : null, selection,
+                    mode instanceof String ? (String) mode : null, object.optBoolean("isSendDisabled", false));
         } catch (JSONException e) {
             return null;
         }
@@ -229,6 +262,18 @@ final class LocketChatButton {
             return KEEP;
         }
         return everyone(report.selection) ? CHOOSE_AGAIN : LET_GO;
+    }
+
+    /**
+     * True when send is to be pressed now for the photo on the review screen: the shutter was seen since the button
+     * was pressed (so the photo is a new one), the review screen has been up for a moment with exactly the armed
+     * friend selected, Locket allows sending, and send was not pressed for this photo yet.
+     */
+    static boolean sendNow(boolean sendsAtOnce, boolean sawShutter, boolean asked, String armed, Report report,
+            long reviewForMs) {
+        return sendsAtOnce && sawShutter && !asked && armed != null && report != null
+                && CAMERA_ROUTE.equals(report.name) && MODE_SEND.equals(report.mode) && !report.sendDisabled
+                && only(report.selection, armed) && reviewForMs >= REVIEW_MS;
     }
 
     /**
@@ -399,6 +444,9 @@ final class LocketChatButton {
     }
 
     private static void arm(String uid, long now) {
+        if (ALL_FRIENDS.equals(uid)) {
+            return;
+        }
         armedUid = uid;
         armedForPost = uid;
         armedAt = now;
@@ -408,9 +456,14 @@ final class LocketChatButton {
         tries = 1;
         flippedAt = 0L;
         postedAt = 0L;
+        sendsAtOnce = pressedForShutter;
+        sawShutter = false;
+        reviewSince = 0L;
+        sendAsked = false;
         choose(uid);
         boolean moved = LocketJsChannel.emit("navigate", CAMERA_ROUTE, 0d);
-        LocketPatchesLogger.info(TAG, "Pressed: friend chosen for the next photo, camera asked for (" + moved + ")");
+        LocketPatchesLogger.info(TAG, "Pressed: friend chosen for the next photo, camera asked for (" + moved
+                + "), the shutter sends: " + sendsAtOnce);
         MAIN.postDelayed(new Runnable() {
             @Override
             public void run() {
@@ -431,8 +484,10 @@ final class LocketChatButton {
                 chosen = true;
                 tries = 0;
                 noticeShown = true;
+                shutter(report, armed, now);
                 break;
             case CHOOSE_AGAIN:
+                shutterSeen(report);
                 if (postedAt != 0L && now - postedAt <= POSTED_MS) {
                     sent();
                     break;
@@ -468,6 +523,42 @@ final class LocketChatButton {
         }
     }
 
+    /**
+     * The friend is the only recipient on the camera page. When the round button has become the send button for a
+     * photo taken since the press, send is pressed once for it; Locket checks the recipient again at that moment.
+     */
+    private static void shutter(Report report, String armed, long now) {
+        shutterSeen(report);
+        if (!MODE_SEND.equals(report.mode)) {
+            return;
+        }
+        if (reviewSince == 0L) {
+            reviewSince = now;
+            if (sendsAtOnce && !sawShutter) {
+                LocketPatchesLogger.info(TAG, "A photo was already waiting on the review screen: it is left to the user");
+            }
+        }
+        if (sendNow(sendsAtOnce, sawShutter, sendAsked, armed, report, now - reviewSince)) {
+            sendAsked = true;
+            sendPresses++;
+            boolean asked = LocketJsChannel.emit(CHANNEL, armed, 0d);
+            LocketPatchesLogger.info(TAG, "The photo is on the review screen for the chat's friend: send pressed ("
+                    + asked + ", " + sendPresses + ")");
+        }
+    }
+
+    /**
+     * Only the sight of the shutter starts a new photo: send is pressed once between two of them, also when Locket
+     * goes back to everyone while it is still sending and the friend is chosen again on the same screen.
+     */
+    private static void shutterSeen(Report report) {
+        if (MODE_CAPTURE.equals(report.mode)) {
+            sawShutter = true;
+            reviewSince = 0L;
+            sendAsked = false;
+        }
+    }
+
     private static void giveUp(String why) {
         LocketPatchesLogger.warn(TAG, "The friend could not be chosen for the photo: " + why);
         String name = nameOf(armedUid);
@@ -489,6 +580,10 @@ final class LocketChatButton {
         flippedAt = 0L;
         postedAt = 0L;
         tries = 0;
+        sendsAtOnce = false;
+        sawShutter = false;
+        reviewSince = 0L;
+        sendAsked = false;
         if (everyone) {
             choose(ALL_FRIENDS);
         }
@@ -519,10 +614,12 @@ final class LocketChatButton {
                 ask();
                 tick();
             }
-        }, armedUid != null ? ARMED_MS : THREAD_MS);
+        }, armedUid == null ? THREAD_MS : sendsAtOnce ? QUICK_MS : ARMED_MS);
     }
 
-    private static void pressed(Activity activity) {
+    /** [shutterSends] false: the photo waits on the review screen, for a caption, and the user presses send. */
+    private static void pressed(Activity activity, boolean shutterSends) {
+        pressedForShutter = shutterSends;
         if (!ask()) {
             toast(LocketI18n.tr("Locket chưa sẵn sàng, thử lại sau giây lát.", "Locket is not ready yet, try again."));
             return;
@@ -567,10 +664,16 @@ final class LocketChatButton {
         return "";
     }
 
-    static String noticeText(String name) {
-        return name == null || name.isEmpty()
-                ? LocketI18n.tr("Gửi vào đoạn chat  ·  Hủy", "Goes into the chat  ·  Cancel")
-                : LocketI18n.tr("Gửi cho " + name + "  ·  Hủy", "For " + name + "  ·  Cancel");
+    static String noticeText(String name, boolean shutterSends) {
+        boolean named = name != null && !name.isEmpty();
+        if (shutterSends) {
+            return named
+                    ? LocketI18n.tr("Chụp là gửi cho " + name + "  ·  Hủy", "Shutter sends to " + name + "  ·  Cancel")
+                    : LocketI18n.tr("Chụp là gửi vào đoạn chat  ·  Hủy", "Shutter sends to the chat  ·  Cancel");
+        }
+        return named
+                ? LocketI18n.tr("Gửi cho " + name + "  ·  Hủy", "For " + name + "  ·  Cancel")
+                : LocketI18n.tr("Gửi vào đoạn chat  ·  Hủy", "Goes into the chat  ·  Cancel");
     }
 
     // ------------------------------------------------------------------------------------------------------------
@@ -607,7 +710,7 @@ final class LocketChatButton {
         } else if (!wantNotice && notice != null) {
             root.removeView(notice);
         } else if (wantNotice && notice instanceof TextView) {
-            String text = noticeText(nameOf(armedUid));
+            String text = noticeText(nameOf(armedUid), sendsAtOnce);
             if (!text.contentEquals(((TextView) notice).getText())) {
                 ((TextView) notice).setText(text);
             }
@@ -673,7 +776,8 @@ final class LocketChatButton {
         button.setScaleType(ImageView.ScaleType.FIT_CENTER);
         int vertical = Math.max(0, (height - icon) / 2);
         button.setPadding(touchLeft, vertical, Math.max(0, width - touchLeft - icon), vertical);
-        button.setContentDescription(LocketI18n.tr("Chụp ảnh gửi vào đoạn chat này", "Take a photo for this chat"));
+        button.setContentDescription(LocketI18n.tr("Chụp ảnh gửi vào đoạn chat này. Giữ để chụp rồi tự bấm gửi",
+                "Take a photo for this chat. Hold to review it before sending"));
         button.setVisibility(View.INVISIBLE);
         FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(width, height);
         params.gravity = Gravity.TOP | Gravity.START;
@@ -765,10 +869,22 @@ final class LocketChatButton {
             @Override
             public void onClick(View view) {
                 try {
-                    pressed(activity);
+                    pressed(activity, true);
                 } catch (RuntimeException e) {
                     LocketPatchesLogger.warn(TAG, "Press not handled: " + e);
                 }
+            }
+        });
+        button.setOnLongClickListener(new View.OnLongClickListener() {
+            @Override
+            public boolean onLongClick(View view) {
+                view.setAlpha(1f);
+                try {
+                    pressed(activity, false);
+                } catch (RuntimeException e) {
+                    LocketPatchesLogger.warn(TAG, "Hold not handled: " + e);
+                }
+                return true;
             }
         });
         MAIN.post(place);
@@ -777,7 +893,7 @@ final class LocketChatButton {
     private static void addNotice(final Activity activity, final FrameLayout root) {
         final TextView notice = new TextView(activity);
         notice.setTag(TAG_NOTICE);
-        notice.setText(noticeText(nameOf(armedUid)));
+        notice.setText(noticeText(nameOf(armedUid), sendsAtOnce));
         notice.setTextColor(Color.WHITE);
         notice.setTypeface(Typeface.DEFAULT_BOLD);
         notice.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);

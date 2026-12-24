@@ -307,6 +307,10 @@ internal object Wave5Stage1Rewriter {
         val currentRouteId = stringIds["getCurrentRoute"]
         val paramsId = stringIds["params"]
         val nameId = stringIds["name"]
+        val sendPressId = stringIds["onSendPress"]
+        val sendDisabledId = stringIds["isSendDisabled"]
+        val modeId = stringIds["mode"]
+        val sendWordId = stringIds["send"]
 
         // Uses r0..r15 (16 locals) + Call3 (9 outgoing slots) = 25 <= 127.
         val newFrameSize = maxOf(orig.frameSize, 16 + CALL3_OUTGOING_SLOTS)
@@ -537,15 +541,56 @@ internal object Wave5Stage1Rewriter {
             asm.jmp(lblRet)
         }
 
-        // 5d. { type: "route" } -> "locket:route:" + JSON.stringify({ name, uid, selectedFriends }): the name of the
-        // focused route, the friend of an open direct chat (`Conversation` is opened with `params.uid`) and what the
-        // friends row under a new photo has selected. Only strings and a list of ids go into the answer.
+        // 5d. { type: "route", key } -> "locket:route:" + JSON.stringify({ name, uid, selectedFriends, mode,
+        // isSendDisabled }): the name of the focused route, the friend of an open direct chat (`Conversation` is
+        // opened with `params.uid`), what the friends row under a new photo has selected, and whether the round
+        // button is the shutter ("capture") or the send button ("send"). Only strings, a list of ids and `true` go
+        // into the answer.
+        // With a friend's id as key it first presses send, the way the button's own tap does (`onSendPress()`), but
+        // only while the review screen is up with send allowed and exactly that friend selected.
         asm.bind(lblCheckRoute)
         if (routeId != null && currentRouteId != null && paramsId != null && nameId != null) {
             val lblNoUid = asm.createLabel("cmdRouteNoUid")
             val lblNoSelection = asm.createLabel("cmdRouteNoSelection")
+            val lblNoMode = asm.createLabel("cmdRouteNoMode")
+            val lblReport = asm.createLabel("cmdRouteReport")
+            val button = sendPressId != null && sendDisabledId != null && modeId != null && sendWordId != null
             asm.loadConstString(8, routeId) // also the bridge tag
             asm.jStrictNotEqual(1, 8, lblFallbackCmds)
+            if (button && sendListsId != null) {
+                asm.getProp(10, 0, 2, keyId) // r10 = the friend the photo is for, "" when this is only a question
+                asm.jmpFalse(10, lblReport)
+                asm.typeOf(2, 10)
+                asm.loadConstString(3, stringWordId)
+                asm.jStrictNotEqual(2, 3, lblReport)
+                asm.getGlobalObject(9)
+                asm.loadConstString(2, sendListsId)
+                asm.getByVal(3, 9, 2) // the latest props of the friends row
+                asm.jmpFalse(3, lblReport)
+                asm.getProp(3, 3, 2, sendListsId)
+                asm.jmpFalse(3, lblReport)
+                asm.getProp(4, 3, 2, lengthId)
+                asm.loadConstInt(5, 1)
+                asm.jStrictNotEqual(4, 5, lblReport)
+                asm.loadConstInt(5, 0)
+                asm.getByVal(4, 3, 5)
+                asm.jStrictNotEqual(4, 10, lblReport) // somebody else, or everyone: nothing is sent from here
+                asm.loadConstString(2, sendPressId!!)
+                asm.getByVal(3, 9, 2) // the latest props of the capture and send button
+                asm.jmpFalse(3, lblReport)
+                asm.getProp(4, 3, 2, modeId!!)
+                asm.loadConstString(5, sendWordId!!)
+                asm.jStrictNotEqual(4, 5, lblReport)
+                asm.getProp(4, 3, 2, sendDisabledId!!)
+                asm.jmpTrue(4, lblReport)
+                asm.getProp(4, 3, 2, sendPressId)
+                asm.typeOf(5, 4)
+                asm.loadConstString(6, functionWordId)
+                asm.jStrictNotEqual(5, 6, lblReport)
+                asm.loadConstOp(OP_LOAD_CONST_UNDEFINED, 5)
+                asm.call1(4, 4, 5) // onSendPress()
+            }
+            asm.bind(lblReport)
             asm.getEnvironment(2, 0) // MainNavigator component env
             asm.loadFromEnv(2, 2, slots.navRefEnvSlot) // navigationRef
             asm.jmpFalse(2, lblRet)
@@ -580,6 +625,20 @@ internal object Wave5Stage1Rewriter {
                 asm.putNewOwnById(13, 4, sendListsId)
             }
             asm.bind(lblNoSelection)
+            if (button) {
+                asm.loadConstString(5, sendPressId!!)
+                asm.getByVal(10, 9, 5) // the latest props of the capture and send button
+                asm.jmpFalse(10, lblNoMode)
+                asm.getProp(4, 10, 5, modeId!!)
+                asm.typeOf(5, 4)
+                asm.jStrictNotEqual(5, 6, lblNoMode)
+                asm.putNewOwnById(13, 4, modeId)
+                asm.getProp(4, 10, 5, sendDisabledId!!)
+                asm.jmpFalse(4, lblNoMode)
+                asm.loadConstOp(OP_LOAD_CONST_TRUE, 4)
+                asm.putNewOwnById(13, 4, sendDisabledId)
+            }
+            asm.bind(lblNoMode)
             asm.getProp(4, 9, 5, jsonId)
             asm.jmpFalse(4, lblRet)
             asm.getProp(5, 4, 6, stringifyId)
