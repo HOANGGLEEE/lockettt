@@ -14,6 +14,8 @@ import app.zaxor.patches.locket.shared.hermes.HbcOpcodes.OP_LOAD_FROM_ENVIRONMEN
 import app.zaxor.patches.locket.shared.hermes.HbcOpcodes.OP_NEW_ARRAY
 import app.zaxor.patches.locket.shared.hermes.HbcOpcodes.OP_RESUME_GENERATOR
 import app.zaxor.patches.locket.shared.hermes.HbcOpcodes.OP_RET
+import app.zaxor.patches.locket.shared.hermes.HbcOpcodes.OP_STORE_TO_ENVIRONMENT
+import app.zaxor.patches.locket.shared.hermes.HbcOpcodes.OP_STORE_TO_ENVIRONMENT_L
 import app.zaxor.patches.locket.shared.hermes.HbcOpcodes.OP_START_GENERATOR
 
 /**
@@ -49,6 +51,17 @@ internal object ChatPhotoLinkRewriter {
     /** The component that draws a message of a direct chat that points at a Locket, and what marks it. */
     const val PHOTO_MESSAGE_FUNCTION = "ReplyMomentMessage"
     val PHOTO_MESSAGE_ANCHORS = listOf("replyMoment", "replyMomentImage", "jsxs", "View", "record", "item")
+
+    /**
+     * The global that holds, for every conversation whose screen was drawn, the friend it is with; also the name
+     * Locket gives that friend in its own code.
+     */
+    const val FRIEND_MAP_KEY = "receiverUid"
+
+    /** The screen of a direct chat, and what marks it. */
+    const val CHAT_SCREEN = "Conversation"
+    val CHAT_SCREEN_ANCHORS = listOf("params", "uid", "members", "find", "useConversations", "messages")
+    private const val FRIEND_REGISTERS = 3
 
     /** What marks the hook that owns Locket's upload queue. */
     val QUEUE_ANCHORS = listOf("addToUploadQueue", "retryUpload", "cancelUpload")
@@ -309,6 +322,7 @@ internal object ChatPhotoLinkRewriter {
         )
         return RelocationResult(
             message.sites + keepUploadQueue(doc, stringIds, mutation).sites +
+                keepChatFriend(doc, stringIds, mutation).sites +
                 hideDefaultTextBubble(doc, stringIds, mutation).sites,
         )
     }
@@ -584,6 +598,152 @@ internal object ChatPhotoLinkRewriter {
             siteLabel = "${mutation.label}:uploadQueue",
             exceptionHandlerMap = inserted.origToNewPc,
         )
+    }
+
+    /** Where the screen of a direct chat has worked out the friend its conversation is with. */
+    private class FriendSite(val insertOff: Int, val conversation: Int, val friend: Int)
+
+    /**
+     * The screen of a direct chat is opened with the id of the conversation (`route.params.uid`), which is not the
+     * id of the friend: the screen finds the friend as the member of the conversation that is not oneself,
+     * `conversations[uid].members.find(member => member !== authUserId)`, and keeps it for its own use. A photo
+     * has to go to the friend. Up to 1.65.63 the camera button of a chat took the conversation's id for the
+     * friend's, and the server refused every such post ("Moment couldn't be sent", 2026-12-24).
+     *
+     * Right where the screen has the friend, this adds `globalThis["receiverUid"][conversation] = friend` (the
+     * object is made when it is not there yet), so that the command "route" can name the friend of the chat that
+     * is open (`Wave5Stage1Rewriter`).
+     */
+    private fun keepChatFriend(
+        doc: HbcDocument,
+        stringIds: Map<String, Int>,
+        mutation: HermesMutation.ChatPhotoLink,
+    ): RelocationResult {
+        val orig = RNFBConfigGuardRewriter.findUniqueTarget(
+            doc = doc,
+            stringIds = stringIds,
+            functionName = CHAT_SCREEN,
+            requiredStrings = CHAT_SCREEN_ANCHORS,
+        )
+        require(!orig.overflowed && (orig.flags and FLAG_HAS_DEBUG_INFO) == 0) {
+            "fn#${orig.index} uses unsupported header or debug flags."
+        }
+        val origCode = doc.copySlice(orig.codeOffset, orig.codeSize)
+        val site = findFriendSite(origCode, stringIds, orig.index)
+        val free = (0 until orig.frameSize).filter {
+            it != site.conversation && it != site.friend &&
+                !HbcDecoder.canReadBeforeWrite(origCode, listOf(site.insertOff), it)
+        }
+        require(free.size >= FRIEND_REGISTERS) {
+            "fn#${orig.index} has only ${free.size} free registers where the friend is known."
+        }
+        val (a, b, c) = free.takeLast(FRIEND_REGISTERS)
+
+        // The place is where two ways meet (the remembered friend and the newly found one): both must pass.
+        val inserted = HbcRelocator.insertAndAdjustJumpsWithMap(
+            origCode = origCode,
+            insertOff = site.insertOff,
+            insertedBlock = byteArrayOf(OP_JMP_LONG, 0, 0, 0, 0),
+            label = "${mutation.label}:chatFriend",
+            redirectTargetsAtInsertOff = true,
+        )
+        val cache = maxOf(orig.highestReadCacheIndex, HbcDecoder.maxUsedReadCacheIndex(inserted.code))
+        val asm = HbcAssembler(doc, initialReadCacheIndex = cache + 1, initialCapacity = inserted.code.size + 64)
+        val stub = inserted.insertedAtPc
+        val resume = inserted.origToNewPc.getValue(site.insertOff)
+        asm.emitRaw(inserted.code)
+
+        val start = asm.pc
+        val back = asm.createLabel("chatFriendBack")
+        val haveMap = asm.createLabel("chatFriendHaveMap")
+        asm.jmpFalse(site.conversation, back)
+        asm.jmpFalse(site.friend, back)
+        asm.getGlobalObject(a)
+        asm.loadConstString(b, stringIds.getValue(FRIEND_MAP_KEY))
+        asm.getByVal(c, a, b)
+        asm.jmpTrue(c, haveMap)
+        asm.newObject(c)
+        asm.putByVal(a, b, c)
+        asm.bind(haveMap)
+        asm.putByVal(c, site.conversation, site.friend)
+        asm.bind(back)
+        val end = asm.pc
+        asm.emitByte(OP_JMP_LONG)
+        asm.emitI32Le(resume - end)
+
+        val code = asm.finish()
+        HbcOpcodes.writeU32Le(code, stub + 1, (start - stub).toLong() and 0xffffffffL)
+        return HbcRelocator.relocateSmallFunction(
+            doc = doc,
+            orig = orig,
+            newCode = code,
+            newFrameSize = orig.frameSize,
+            newHighestReadCacheIndex = maxOf(orig.highestReadCacheIndex, asm.highestReadCacheIndex),
+            siteLabel = "${mutation.label}:chatFriend",
+            exceptionHandlerMap = inserted.origToNewPc,
+        )
+    }
+
+    /**
+     * The screen reads `route.params.uid` at its start, and later
+     *
+     * ```
+     * members = conversation.members
+     * friend = members.find(notMe)        <- remembered between renders, so two ways lead on from here
+     * environment[slot] = friend          <- the new code goes in front of this instruction
+     * ```
+     */
+    private fun findFriendSite(code: ByteArray, stringIds: Map<String, Int>, index: Int): FriendSite {
+        val paramsId = stringIds.getValue("params")
+        val uidId = stringIds.getValue("uid")
+        val membersId = stringIds.getValue("members")
+        val findId = stringIds.getValue("find")
+
+        val starts = ArrayList<Int>()
+        var pos = 0
+        while (pos < code.size) {
+            starts.add(pos)
+            pos += HbcOpcodes.stepInstruction(code, pos, code.size)
+        }
+        fun get(at: Int) = HbcDecoder.decodeGetById(code, starts[at])
+
+        // conversation = route.params.uid
+        val uidAt = (1 until starts.size).firstOrNull {
+            val uid = get(it)
+            val params = get(it - 1)
+            uid != null && params != null && uid.stringId == uidId && params.stringId == paramsId &&
+                uid.objReg == params.dstReg
+        }
+        requireNotNull(uidAt) { "fn#$index does not read the id of its conversation from the route." }
+        val conversation = get(uidAt)!!.dstReg
+
+        // members.find(...), then the first store of what was found.
+        val findAt = (uidAt + 1 until starts.size).firstOrNull { at ->
+            val find = get(at) ?: return@firstOrNull false
+            find.stringId == findId && (maxOf(uidAt + 1, at - 40) until at).any {
+                val members = get(it)
+                members != null && members.stringId == membersId && members.dstReg == find.objReg
+            }
+        }
+        requireNotNull(findAt) { "fn#$index does not look for the other member of its conversation." }
+        val storeAt = (findAt + 1 until minOf(findAt + 16, starts.size)).firstOrNull {
+            val op = code[starts[it]]
+            op == OP_STORE_TO_ENVIRONMENT || op == OP_STORE_TO_ENVIRONMENT_L
+        }
+        requireNotNull(storeAt) { "fn#$index does not keep the friend of its conversation." }
+        val store = starts[storeAt]
+        val friend = if (code[store] == OP_STORE_TO_ENVIRONMENT) {
+            code[store + 3].toInt() and 0xff
+        } else {
+            code[store + 4].toInt() and 0xff
+        }
+        require(friend != conversation) { "fn#$index uses one register for the conversation and the friend." }
+        // The id of the conversation must still be in its register where the friend is known.
+        for (at in uidAt + 1 until storeAt) {
+            val access = HbcOpcodes.instructionRegAccess(code, starts[at], code.size)
+            require(conversation !in access.writes) { "fn#$index writes the conversation's register again." }
+        }
+        return FriendSite(store, conversation, friend)
     }
 
     /** `_createAndPostMoment` wraps an async function: wrapper -> generator function -> generator body. */

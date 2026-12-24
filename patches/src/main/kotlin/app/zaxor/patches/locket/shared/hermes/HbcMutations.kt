@@ -790,6 +790,8 @@ object HermesPatcher {
                         add(stringIds.getValue(ChatPhotoLinkRewriter.PHOTO_MESSAGE_FUNCTION))
                         // The hook that owns Locket's upload queue keeps what it returns.
                         add(stringIds.getValue(Wave5Stage1Rewriter.QUEUE_HOOK))
+                        // The screen of a direct chat says which friend its conversation is with.
+                        add(stringIds.getValue(ChatPhotoLinkRewriter.CHAT_SCREEN))
                     }
                     is HermesMutation.BulkSaveMoments -> {
                         add(stringIds.getValue("HistoryProvider"))
@@ -1515,6 +1517,9 @@ object HermesPatcher {
                     // upload queue, through the function its hook returns.
                     add(Wave5Stage1Rewriter.QUEUE_COMMAND); add(Wave5Stage1Rewriter.QUEUE_HOOK)
                     ChatPhotoLinkRewriter.QUEUE_ANCHORS.forEach { add(it) }
+                    // The friend of an open direct chat, kept by its screen under the conversation's id.
+                    add(ChatPhotoLinkRewriter.CHAT_SCREEN); add(ChatPhotoLinkRewriter.FRIEND_MAP_KEY)
+                    ChatPhotoLinkRewriter.CHAT_SCREEN_ANCHORS.forEach { add(it) }
                     // The bubble of the default text under a photo in a direct chat.
                     add(ChatPhotoLinkRewriter.PHOTO_MESSAGE_FUNCTION)
                     ChatPhotoLinkRewriter.PHOTO_MESSAGE_ANCHORS.forEach { add(it) }

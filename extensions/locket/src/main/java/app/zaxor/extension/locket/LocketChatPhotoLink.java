@@ -60,8 +60,6 @@ public final class LocketChatPhotoLink {
     static final String POST_TOKEN_FIELD = "message_client_token";
     /** What newer Lockets also put into every post: not to everyone, and not to oneself only. */
     static final String[] POST_WHERE_FIELDS = {"sent_to_all", "sent_to_self_only"};
-    /** So many refused posts with a token in a row, and posts get no token any more until Locket starts again. */
-    static final int REFUSALS_BEFORE_OFF = 2;
     /** The JavaScript side takes this many characters of the photo's md5 for the end of the token. */
     static final int TOKEN_TAIL_LENGTH = 12;
     /** Bridge tag of the server's answer. */
@@ -112,9 +110,7 @@ public final class LocketChatPhotoLink {
                     || !LocketPatchesSettings.isActive(LocketPatchFeature.CHAT_PHOTO_LINK)) {
                 return wrapper;
             }
-            if (refusals >= REFUSALS_BEFORE_OFF) {
-                return wrapper;
-            }
+
             Method read = toHashMap;
             if (read == null) {
                 read = wrapper.getClass().getMethod("toHashMap");
@@ -221,29 +217,31 @@ public final class LocketChatPhotoLink {
         return marked;
     }
 
-    /** Refused posts with a token in a row; a message that was taken sets it back. */
+    /** Refused posts for one friend since Locket started; for the log. */
     private static volatile int refusals;
 
-    /** The server's answer to a post for one friend that created no Locket, as JSON. */
+    /**
+     * The server's answer to a post for one friend that created no Locket, as JSON. It is only written down: the
+     * answer does not say whether the post carried a token, and a photo that waits in Locket's queue for somebody
+     * who cannot get it is refused again and again. Locket posts a refused photo again by itself, and that second
+     * post goes without the token ({@link #firstPost}).
+     */
     static void onPostRefused(String answer) {
         int count = ++refusals;
-        String problem = problemOf(answer);
-        LocketPatchesLogger.warn("ChatPhoto", "The server did not take the post (" + count + " in a row): "
-                + (problem != null ? problem : clip(String.valueOf(answer))));
-        if (count == REFUSALS_BEFORE_OFF) {
-            LocketPatchesLogger.warn("ChatPhoto", "Posts get no token any more until Locket starts again");
-        }
+        LocketPatchesLogger.warn("ChatPhoto", "The server did not take a post for one friend (" + count
+                + " since the start): " + refusalOf(answer));
     }
 
-    static boolean tokensOff() {
-        return refusals >= REFUSALS_BEFORE_OFF;
+    /** The server's words about a post it did not take. */
+    static String refusalOf(String answer) {
+        String problem = problemOf(answer);
+        return problem != null ? problem : clip(String.valueOf(answer));
     }
 
     /** Called with what the server answered, as JSON, or with the text of the error. */
     static void onAnswer(String answer) {
         String problem = problemOf(answer);
         if (problem == null) {
-            refusals = 0;
             LocketPatchesLogger.info("ChatPhoto", "The server took the message that points at the new photo");
             toast(LocketI18n.tr("Ảnh đã vào đoạn chat", "Photo added to the chat"));
         } else {

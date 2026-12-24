@@ -309,6 +309,7 @@ internal object Wave5Stage1Rewriter {
         val nameId = stringIds["name"]
         // Optional: only there when the ChatPhotoLink mutation asks for them.
         val queueId = stringIds[QUEUE_COMMAND]
+        val friendMapId = stringIds[ChatPhotoLinkRewriter.FRIEND_MAP_KEY]
         val queueHookId = stringIds[QUEUE_HOOK]
         val thenId = stringIds["then"]
         val concatId = stringIds["concat"]
@@ -546,8 +547,10 @@ internal object Wave5Stage1Rewriter {
         }
 
         // 5d. { type: "route" } -> "locket:route:" + JSON.stringify({ name, uid }): the name of the focused route
-        // and the friend of an open direct chat (`Conversation` is opened with `params.uid`). Only strings go into
-        // the answer.
+        // and the friend of an open direct chat. `Conversation` is opened with the id of the conversation
+        // (`params.uid`); the friend it is with is what the screen itself has left under that id on
+        // globalThis["receiverUid"] (ChatPhotoLinkRewriter.keepChatFriend). Without it there is no uid in the
+        // answer. Only strings go into the answer.
         asm.bind(lblCheckRoute)
         if (routeId != null && currentRouteId != null && paramsId != null && nameId != null) {
             val lblNoUid = asm.createLabel("cmdRouteNoUid")
@@ -570,12 +573,21 @@ internal object Wave5Stage1Rewriter {
             asm.jStrictNotEqual(5, 6, lblRet)
             asm.newObject(13)
             asm.putNewOwnById(13, 4, nameId)
-            asm.getProp(4, 3, 5, paramsId)
-            asm.jmpFalse(4, lblNoUid)
-            asm.getProp(4, 4, 5, uidId)
-            asm.typeOf(5, 4)
-            asm.jStrictNotEqual(5, 6, lblNoUid)
-            asm.putNewOwnById(13, 4, uidId)
+            if (friendMapId != null) {
+                asm.getProp(4, 3, 5, paramsId)
+                asm.jmpFalse(4, lblNoUid)
+                asm.getProp(4, 4, 5, uidId)
+                asm.typeOf(5, 4)
+                asm.jStrictNotEqual(5, 6, lblNoUid) // r4 = the id of the conversation
+                asm.getGlobalObject(9)
+                asm.loadConstString(5, friendMapId)
+                asm.getByVal(10, 9, 5)
+                asm.jmpFalse(10, lblNoUid)
+                asm.getByVal(4, 10, 4) // r4 = the friend that conversation is with
+                asm.typeOf(5, 4)
+                asm.jStrictNotEqual(5, 6, lblNoUid)
+                asm.putNewOwnById(13, 4, uidId)
+            }
             asm.bind(lblNoUid)
             asm.getGlobalObject(9)
             asm.getProp(4, 9, 5, jsonId)

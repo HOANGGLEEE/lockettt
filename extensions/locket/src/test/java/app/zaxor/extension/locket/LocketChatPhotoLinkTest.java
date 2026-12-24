@@ -166,15 +166,10 @@ public class LocketChatPhotoLinkTest {
     }
 
     @Test
-    public void afterTwoRefusedPostsNoTokenIsAddedAnyMore() {
-        LocketChatPhotoLink.resetForTests();
-        assertFalse(LocketChatPhotoLink.tokensOff());
-        LocketChatPhotoLink.onPostRefused("{\"data\":{\"status\":400,\"errors\":[\"x\"]}}");
-        assertFalse(LocketChatPhotoLink.tokensOff());
-        LocketChatPhotoLink.onPostRefused("not json");
-        assertTrue(LocketChatPhotoLink.tokensOff());
-        LocketChatPhotoLink.resetForTests();
-        assertFalse(LocketChatPhotoLink.tokensOff());
+    public void aRefusedPostIsWrittenDownInTheServersWords() {
+        assertEquals("status 400 [\"Moment couldn't be sent\"]",
+                LocketChatPhotoLink.refusalOf("{\"data\":{\"status\":400,\"errors\":[\"Moment couldn't be sent\"]}}"));
+        assertEquals("not json", LocketChatPhotoLink.refusalOf("not json"));
         assertEquals("postMomentV2", LocketChatPhotoLink.POST_FUNCTION);
     }
 }

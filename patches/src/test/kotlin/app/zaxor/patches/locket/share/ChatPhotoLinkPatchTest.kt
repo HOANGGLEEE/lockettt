@@ -84,7 +84,8 @@ class ChatPhotoLinkPatchTest {
         assertTrue("LocketChatPhotoLink.onPostRefused(raw.substring(TAG_POST.length()));" in dispatcher)
         val link = extensionSource("LocketChatPhotoLink")
         assertTrue("static final String[] POST_WHERE_FIELDS = {\"sent_to_all\", \"sent_to_self_only\"};" in link)
-        assertTrue("if (refusals >= REFUSALS_BEFORE_OFF) {" in link)
+        // A refusal is written down and changes nothing: the answer does not say whether the post had a token.
+        assertTrue("REFUSALS_BEFORE_OFF" !in link)
     }
 
     @Test
@@ -128,6 +129,20 @@ class ChatPhotoLinkPatchTest {
         // The route answer names the screen and the friend of a direct chat, nothing else, and presses nothing.
         assertTrue("asm.putNewOwnById(13, 4, nameId)" in route)
         assertTrue("asm.putNewOwnById(13, 4, uidId)" in route)
+        // The friend, not the conversation: `params.uid` is the conversation's id, and a photo sent to it was
+        // refused by the server. The friend is what the chat's own screen left under that id.
+        assertEquals("receiverUid", ChatPhotoLinkRewriter.FRIEND_MAP_KEY)
+        assertTrue(route.indexOf("asm.loadConstString(5, friendMapId)") in 0 until route.indexOf("asm.putNewOwnById(13, 4, uidId)"))
+        assertTrue(route.indexOf("asm.getByVal(4, 10, 4) // r4 = the friend that conversation is with") in 0 until route.indexOf("asm.putNewOwnById(13, 4, uidId)"))
+        val rewriter = File(hermes, "ChatPhotoLinkRewriter.kt").readText()
+        val friend = rewriter.substringAfter("private fun keepChatFriend(").substringBefore("private fun findFriendSite(")
+        assertTrue("asm.putByVal(c, site.conversation, site.friend)" in friend)
+        assertTrue("redirectTargetsAtInsertOff = true" in friend)
+        assertTrue("keepChatFriend(doc, stringIds, mutation).sites" in rewriter)
+        val site = rewriter.substringAfter("private fun findFriendSite(").substringBefore("/** `_createAndPostMoment` wraps")
+        assertTrue("uid.objReg == params.dstReg" in site)
+        assertTrue("members.dstReg == find.objReg" in site)
+        assertTrue("require(conversation !in access.writes)" in site)
         assertTrue("emitVolumeBridgeTaggedPayload(" in route)
         assertTrue("onSendPress" !in handler)
         val button = extensionSource("LocketChatButton")
