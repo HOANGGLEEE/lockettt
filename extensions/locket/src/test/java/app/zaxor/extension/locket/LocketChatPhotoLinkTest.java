@@ -66,7 +66,8 @@ public class LocketChatPhotoLinkTest {
     @Test
     public void theMessageWaitsBeforeItIsSent() {
         // Long enough for the server to have the photo's picture ready, short enough to feel like one send.
-        assertTrue(LocketChatPhotoLink.DELAY_MS >= 1500 && LocketChatPhotoLink.DELAY_MS <= 5000);
+        // A short wait for the server, and no more: the user waits for it after every photo.
+        assertTrue(LocketChatPhotoLink.DELAY_MS >= 500 && LocketChatPhotoLink.DELAY_MS <= 1500);
         assertEquals("delayMs", LocketChatPhotoLink.DELAY_KEY);
     }
 

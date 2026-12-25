@@ -51,9 +51,11 @@ public final class LocketChatPhotoLink {
     static final String DELAY_KEY = "delayMs";
     /**
      * How long the message waits after the photo was posted, so that the server has the photo's picture ready for
-     * the conversation. The same wait as on the 2.6.2 line.
+     * the conversation. It was 2.5 seconds, as on the 2.6.2 line; on the user's phone a photo took 9 to 10 seconds
+     * from the shutter to the message being taken (2026-12-24), of which this wait was the only part that is not
+     * the network, so it is one second now. The post has been answered by then, with the id the message points at.
      */
-    static final int DELAY_MS = 2500;
+    static final int DELAY_MS = 1000;
     /** The cloud function that posts a photo or video. */
     static final String POST_FUNCTION = "postMomentV2";
     /** The field of the post that names the message which will point at it. */
