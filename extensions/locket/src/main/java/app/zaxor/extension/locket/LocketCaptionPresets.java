@@ -232,6 +232,32 @@ public final class LocketCaptionPresets {
             boolean showTime,
             boolean showDecorative
     ) {
+        return buildOverlayItemsJson(includeExtraIdeas, includeVnPack, customSpec, vietnamese, includePoll,
+                includeStreak, includeStarSign, showMusic, showWeather, showLocation, showReview, showTime,
+                showDecorative, null);
+    }
+
+    /**
+     * As above, with the captions for the occasion: for every event that is on at {@code eventsAt}
+     * ({@link LocketCaptionEvents}), its group of cards comes right behind Locket's own first group, so it is
+     * the first thing seen on those days. {@code null} leaves them out.
+     */
+    public static String buildOverlayItemsJson(
+            boolean includeExtraIdeas,
+            boolean includeVnPack,
+            String customSpec,
+            boolean vietnamese,
+            boolean includePoll,
+            boolean includeStreak,
+            boolean includeStarSign,
+            boolean showMusic,
+            boolean showWeather,
+            boolean showLocation,
+            boolean showReview,
+            boolean showTime,
+            boolean showDecorative,
+            Calendar eventsAt
+    ) {
         StringBuilder sb = new StringBuilder(4608);
         sb.append("[{\"section\":\"General\",\"items\":[");
         sb.append("{\"overlay_id\":\"caption:standard\",\"source\":\"local\",\"caption\":{\"type\":\"standard\"}}");
@@ -260,6 +286,12 @@ public final class LocketCaptionPresets {
             sb.append(",{\"overlay_id\":\"caption:star_sign\",\"source\":\"local\",\"caption\":{\"type\":\"star_sign\"}}");
         }
         sb.append("]}");
+
+        if (eventsAt != null) {
+            for (LocketCaptionEvents.Active event : LocketCaptionEvents.active(eventsAt)) {
+                appendSection(sb, event.event.title(vietnamese), event.cards(vietnamese));
+            }
+        }
 
         if (showDecorative) {
             int decIdx = STOCK_SECTIONS_PREFIX.indexOf(",{\"section\":\"Decorative\"");

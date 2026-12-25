@@ -174,7 +174,9 @@ public final class LocketPatchesRuntime {
                     String overlayJson = LocketCaptionPresets.buildOverlayItemsJson(
                             includeExtra, vnActive, mergedCustom, LocketI18n.isVietnamese(),
                             incPoll, incStreak, incStar,
-                            showMusic, showWeather, showLocation, showReview, showTime, showDeco);
+                            showMusic, showWeather, showLocation, showReview, showTime, showDeco,
+                            // Captions for the occasion come with the caption packs.
+                            vnActive || includeExtra ? java.util.Calendar.getInstance() : null);
                     values.put("overlay_items", Boolean.TRUE);
                     values.put("Invalid JSON in overlay_items", overlayJson);
                     if (detailBuf != null) {
