@@ -841,11 +841,17 @@ public final class LocketPhotoProcessor {
         if (shot != null && shot.waitForSensor) {
             Bitmap sensor = LocketInstantReview.awaitSensorSquare(shot);
             if (sensor != null) {
+                sensor = LocketSkinSmooth.apply(sensor, true, "sensor photo");
                 return runCameraPipeline(LocketPhotoSharpen.apply(sensor, true, "sensor photo"), false, true);
             }
         }
         // After bindGrab, which compares the sensor photo with the grab as the viewfinder showed it.
-        Bitmap photo = isCameraGrab(shot) ? LocketPhotoSharpen.apply(src, false, "viewfinder picture") : src;
+        Bitmap photo = src;
+        if (isCameraGrab(shot)) {
+            Bitmap smooth = LocketSkinSmooth.apply(src, false, "viewfinder picture");
+            // A copy made for the smoothing is ours, so the sharpening may work on it and drop it.
+            photo = LocketPhotoSharpen.apply(smooth, smooth != src, "viewfinder picture");
+        }
         return runCameraPipeline(photo, isLiveLayerPaintAppliedForActiveFilter(), shot == null || shot.waitForSensor);
     }
 

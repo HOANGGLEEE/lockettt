@@ -430,6 +430,7 @@ public final class LocketInstantReview {
         if (!awaitGrabFile(shot)) {
             return "the viewfinder picture is gone";
         }
+        square = LocketSkinSmooth.apply(square, true, "sensor photo");
         square = LocketPhotoSharpen.apply(square, true, "sensor photo");
         Bitmap sharp = LocketPhotoProcessor.renderReviewPhoto(square, shot.unmirror);
         sharp.prepareToDraw();

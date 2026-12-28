@@ -369,7 +369,11 @@ public final class LocketBooth {
     private static void finishPhoto(Session s, int index, Bitmap picture, boolean flip) {
         Bitmap photo = picture;
         try {
-            photo = LocketPhotoProcessor.gradeBoothPhoto(picture);
+            // On a copy: the cell still shows the picture itself and is compared with it below.
+            Bitmap skin = LocketSkinSmooth.isOn()
+                    ? LocketSkinSmooth.apply(picture.copy(Bitmap.Config.ARGB_8888, true), true, "photobooth photo")
+                    : picture;
+            photo = LocketPhotoProcessor.gradeBoothPhoto(skin != null ? skin : picture);
             if (flip) {
                 photo = LocketPhotoProcessor.flipHorizontal(photo);
             }

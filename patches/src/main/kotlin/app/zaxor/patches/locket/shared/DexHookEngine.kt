@@ -317,6 +317,7 @@ internal object PatchOptionId {
     const val CAMERA_INSTANT_REVIEW = "camera_instant_review"
     const val CAMERA_KEEP_SHARPER = "camera_keep_sharper"
     const val CAMERA_PHOTO_SHARPEN = "camera_photo_sharpen"
+    const val CAMERA_SKIN_SMOOTH = "camera_skin_smooth"
     const val CAMERA_SHUTTER_HAPTIC = "camera_shutter_haptic"
     const val REAR_FLASH_FAST = "rear_flash_fast"
     const val HQ_VIDEO_H264_EXPORT = "hq_video_h264_export"

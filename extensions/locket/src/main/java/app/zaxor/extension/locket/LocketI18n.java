@@ -934,6 +934,8 @@ public final class LocketI18n {
                 return "Giữ ảnh nét hơn";
             case CAMERA_PHOTO_SHARPEN:
                 return "Làm nét ảnh chụp";
+            case CAMERA_SKIN_SMOOTH:
+                return "Mịn da selfie";
             case CAMERA_SHUTTER_HAPTIC:
                 return "Rung khi bấm chụp";
             case REAR_FLASH_FAST:
@@ -1344,6 +1346,8 @@ public final class LocketI18n {
                 return "Rung một cái ngắn lúc bấm chụp như cam gốc; theo cài đặt rung khi chạm của hệ thống";
             case CAMERA_PHOTO_SHARPEN:
                 return "Cho ảnh chụp độ sắc nét như khung ngắm trên màn hình; màn hình tự làm nét khung ngắm nhưng không làm nét ảnh";
+            case CAMERA_SKIN_SMOOTH:
+                return "Làm đều vùng da loang lổ trong ảnh chụp bằng camera trước, giữ nguyên lỗ chân lông, lông mi, lông mày và gọng kính; khung ngắm vẫn hiện da thật, ảnh xem lại và ảnh gửi đi mới được làm mịn";
             case CAMERA_KEEP_SHARPER:
                 return "Chỉ thay bằng ảnh cảm biến khi ảnh đó nét gần bằng khung ngắm; ảnh bị rung tay hay lệch nét thì giữ ảnh khung ngắm như bạn thấy lúc bấm";
             case REAR_FLASH_FAST:
@@ -1864,6 +1868,12 @@ public final class LocketI18n {
                 if ("off".equals(v)) return "Tắt (Gốc)";
                 if ("light".equals(v)) return "Nhẹ";
                 if ("medium".equals(v)) return "Vừa (Mặc định)";
+                if ("strong".equals(v)) return "Mạnh";
+                return preset.label;
+            case CAMERA_SKIN_SMOOTH:
+                if ("off".equals(v)) return "Tắt (Mặc định)";
+                if ("light".equals(v)) return "Nhẹ";
+                if ("medium".equals(v)) return "Vừa";
                 if ("strong".equals(v)) return "Mạnh";
                 return preset.label;
             case CAMERA_CAPTURE_PRIORITY:

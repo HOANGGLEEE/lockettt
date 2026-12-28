@@ -50,6 +50,7 @@ private const val MIRROR_MODE_CLASS = "Lcom/margelo/nitro/camera/MirrorMode;"
 internal val VALID_CAPTURE_PRIORITIES = setOf("auto", "quality", "balanced", "speed")
 internal val VALID_PHOTO_SIZES = setOf("auto", "max")
 internal val VALID_PHOTO_SHARPEN = setOf("off", "light", "medium", "strong")
+internal val VALID_SKIN_SMOOTH = setOf("off", "light", "medium", "strong")
 
 private val photoOutputGetQualityFingerprint = Fingerprint(
     definingClass = "Lcom/margelo/nitro/camera/PhotoOutputOptions;",
@@ -226,6 +227,20 @@ val fasterPhotoFallbackPatch = patch(
         required = false,
     ) { value -> value in VALID_PHOTO_SHARPEN }
 
+    val skinSmooth by stringOption(
+        key = "skinSmooth",
+        default = "off",
+        values = mapOf(
+            "Off (Default)" to "off",
+            "Light" to "light",
+            "Medium" to "medium",
+            "Strong" to "strong",
+        ),
+        title = "Smooth skin in selfies",
+        description = "Evens out blotchy skin in photos of the front camera and keeps fine detail (also customizable in Locket Patches settings).",
+        required = false,
+    ) { value -> value in VALID_SKIN_SMOOTH }
+
     val shutterHaptic by booleanOption(
         key = "shutterHaptic",
         default = true,
@@ -273,6 +288,10 @@ val fasterPhotoFallbackPatch = patch(
         applyPatchDefaultInMainApplication(
             PatchOptionId.CAMERA_PHOTO_SHARPEN,
             photoSharpen?.takeIf { it in VALID_PHOTO_SHARPEN } ?: "medium",
+        )
+        applyPatchDefaultInMainApplication(
+            PatchOptionId.CAMERA_SKIN_SMOOTH,
+            skinSmooth?.takeIf { it in VALID_SKIN_SMOOTH } ?: "off",
         )
         applyPatchDefaultInMainApplication(PatchOptionId.REAR_FLASH_FAST, (fastRearFlash ?: true).toString())
 

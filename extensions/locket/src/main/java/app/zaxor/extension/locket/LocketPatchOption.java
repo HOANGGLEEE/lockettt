@@ -1056,6 +1056,26 @@ public enum LocketPatchOption {
             },
             true
     ),
+    CAMERA_SKIN_SMOOTH(
+            "camera_skin_smooth",
+            LocketPatchFeature.FASTER_PHOTO_FALLBACK,
+            "lp_opt_camera_skin_smooth",
+            null,
+            Type.PRESET_CHOICE,
+            0,
+            0,
+            "off",
+            "",
+            "Smooth skin in selfies",
+            "Evens out blotchy skin in photos of the front camera and keeps pores, lashes, brows and glasses as sharp as they were; the viewfinder shows the skin as it is, the photo for review and sending is smoothed",
+            new Preset[]{
+                    new Preset("Off (Default)", "off"),
+                    new Preset("Light", "light"),
+                    new Preset("Medium", "medium"),
+                    new Preset("Strong", "strong"),
+            },
+            true
+    ),
     CAMERA_SHUTTER_HAPTIC(
             "camera_shutter_haptic",
             LocketPatchFeature.FASTER_PHOTO_FALLBACK,
