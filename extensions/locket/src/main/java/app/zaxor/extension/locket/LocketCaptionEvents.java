@@ -100,7 +100,7 @@ final class LocketCaptionEvents {
                     {"\u2728", "Đi chơi Noel", "Christmas night out"},
                     {"\uD83D\uDD14", "Merry Christmas", "Jingle bells"},
             }),
-            new Event("newyear", Kind.FIXED, 1, 1, 3, 1, "\uD83C\uDF86", "Năm mới", "New Year", "#1A2980", "#26D0CE", new String[][]{
+            new Event("newyear", Kind.FIXED, 1, 1, 5, 1, "\uD83C\uDF86", "Năm mới", "New Year", "#1A2980", "#26D0CE", new String[][]{
                     {"\uD83C\uDF86", "Chào {year}", "Hello {year}"},
                     {"\uD83E\uDD42", "Năm mới vui vẻ", "Happy New Year"},
                     {"\u23F3", "Đếm ngược thôi", "Countdown"},
@@ -204,6 +204,18 @@ final class LocketCaptionEvents {
             }
         });
         return on;
+    }
+
+    /** For the log: the events that are on, as "newyear-4, tet-7", or "none". */
+    static String describe(Calendar now) {
+        StringBuilder out = new StringBuilder();
+        for (Active active : active(now)) {
+            if (out.length() > 0) {
+                out.append(", ");
+            }
+            out.append(active.event.id).append(active.daysPast < 0 ? "" : "+").append(active.daysPast);
+        }
+        return out.length() == 0 ? "none" : out.toString();
     }
 
     /** Month and day of an event in a year, or {@code null} when it is not known for that year. */

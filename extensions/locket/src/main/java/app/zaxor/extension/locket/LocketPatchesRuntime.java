@@ -177,6 +177,10 @@ public final class LocketPatchesRuntime {
                             showMusic, showWeather, showLocation, showReview, showTime, showDeco,
                             // Captions for the occasion come with the caption packs.
                             vnActive || includeExtra ? java.util.Calendar.getInstance() : null);
+                    if (vnActive || includeExtra) {
+                        LocketPatchesLogger.info("Captions", "Occasion captions today: "
+                                + LocketCaptionEvents.describe(java.util.Calendar.getInstance()));
+                    }
                     values.put("overlay_items", Boolean.TRUE);
                     values.put("Invalid JSON in overlay_items", overlayJson);
                     if (detailBuf != null) {

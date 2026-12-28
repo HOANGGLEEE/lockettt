@@ -37,7 +37,11 @@ public class LocketCaptionEventsTest {
         assertEquals("xmas-7", on(at(2026, 12, 18)));
         assertEquals("xmas+0", on(at(2026, 12, 25)));
         assertEquals("xmas+1", on(at(2026, 12, 26)));
-        assertEquals("", on(at(2026, 12, 27)));
+        // New Year takes over the day after: no day between the two is left without captions.
+        assertEquals("newyear-5", on(at(2026, 12, 27)));
+        assertEquals("newyear-4", on(at(2026, 12, 28)));
+        assertEquals("newyear-5", LocketCaptionEvents.describe(at(2026, 12, 27)));
+        assertEquals("none", LocketCaptionEvents.describe(at(2027, 1, 3)));
     }
 
     @Test
